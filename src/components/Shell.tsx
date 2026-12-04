@@ -1,7 +1,7 @@
 // Mobile app shell: header, bottom navigation, the first page (language, text size, login / sign up) and "Me".
 import { useEffect, useState, type ReactNode } from 'react';
 import { brand } from '../../brand.config';
-import { useStore, store, type Session } from '../backend/store';
+import { useStore, store, SLOT, type Session } from '../backend/store';
 import { createShop, normPhone, updateProfile } from '../backend/api';
 import type { User } from '../backend/seed';
 import { LANGS, type LangKey } from '../i18n';
@@ -134,7 +134,7 @@ type Role = 'rep' | 'shop' | 'owner';
 export function Login() {
   const t = useT();
   const users = useStore((s) => s.users);
-  const [role, setRole] = useState<Role | null>(null);
+  const [role, setRole] = useState<Role | null>(SLOT);
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [id, setId] = useState('');
   const [name, setName] = useState('');

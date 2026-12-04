@@ -128,7 +128,10 @@ export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeD
 export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'payments', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 
-const KEY = 'munshi-state-v8';
+const BASE_KEY = 'munshi-state-v8';
+/** Demo screen: each phone frame (?as=rep|owner|shop) keeps its own login on this device, data stays shared. */
+export const SLOT = typeof window === 'undefined' ? null : (['rep', 'owner', 'shop'].find((r) => r === new URLSearchParams(location.search).get('as')) as 'rep' | 'owner' | 'shop' | undefined) || null;
+const KEY = SLOT ? `${BASE_KEY}-${SLOT}` : BASE_KEY;
 // Old saved data (with demo shops and people) is thrown away on first load.
 if (typeof window !== 'undefined') try { Object.keys(localStorage).filter((k) => /^munshi-state-v[0-7]$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
 
@@ -166,7 +169,13 @@ function initial(): State {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(KEY);
+    if (!raw && SLOT) {
+      // A new demo frame starts from the newest shared data on this device, without anyone's login.
+      const all = Object.keys(localStorage).filter((k) => k.startsWith(BASE_KEY)).map((k) => { try { return JSON.parse(localStorage.getItem(k) || ''); } catch { return null; } }).filter(Boolean);
+      const newest = all.sort((a, b) => Math.max(0, ...(b.drafts || []).map((d: any) => d.updatedAt || 0), ...(b.users || []).map((u: any) => u.updatedAt || u.createdAt || 0)) - Math.max(0, ...(a.drafts || []).map((d: any) => d.updatedAt || 0), ...(a.users || []).map((u: any) => u.updatedAt || u.createdAt || 0)))[0];
+      if (newest) { const pick: any = {}; SHARED_KEYS.forEach((k) => { if (k in newest) pick[k] = newest[k]; }); pick.settings = newest.settings; raw = JSON.stringify(pick); }
+    }
     if (raw) {
       const init = initial();
       const s = { ...init, ...JSON.parse(raw) } as State;
@@ -218,7 +227,7 @@ function stamp(prev: State, next: State) {
 if (typeof window !== 'undefined') {
   // Keep other tabs on this device in sync.
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return;
+    if (!e.key?.startsWith(BASE_KEY) || !e.newValue) return;
     const other = JSON.parse(e.newValue) as State;
     const next = { ...state };
     SHARED_KEYS.forEach((k) => ((next as any)[k] = (other as any)[k]));

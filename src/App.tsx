@@ -57,64 +57,28 @@ export default function App() {
   );
 }
 
-/** Demo view for the video: rep phone, shopkeeper phone and owner dashboard side by side. */
+/** Demo screen: the real app three times, one phone per role. Each frame keeps its own login; data is shared,
+ *  so anything changed in the app shows up here too. */
 function DemoStage() {
-  const settings = useStore((s) => s.settings);
-  const shops = useStore((s) => s.shops);
-  const lastSent = useStore((s) => [...s.drafts].reverse().find((d) => d.wa)?.shopId);
-  const [shopPick, setShopPick] = useState<string>('');
-  const shopId = shopPick || lastSent || 'SH-101';
-  const [mobile, setMobile] = useState<'rep' | 'shop' | 'owner'>('rep');
-  // The demo view plays the rep Ramesh on the left phone.
-  useEffect(() => { if (store.get().session?.role !== 'rep') store.set((s) => { s.session = { role: 'rep', userId: 'U-R1', name: 'Ramesh' }; }); }, []);
-  const status = useStore((s) => s.live.status);
+  const phones = [
+    { as: 'rep', label: 'Rep', sub: 'Sales rep' },
+    { as: 'owner', label: 'Malik', sub: 'Owner' },
+    { as: 'shop', label: 'Dukaandaar', sub: 'Shopkeeper' },
+  ];
   return (
-    <div className="app demo">
-      <header className="topbar">
-        <div className="brand">
-          <img src={brand.logo} alt="" />
-          <div>
-            <div className="brand-name">{brand.name} <span className="native">{brand.nameNative}</span></div>
-            <div className="brand-tag">{brand.tagline}</div>
-          </div>
-        </div>
-        <div className="top-controls">
-          <label title="Where the rep is (GPS)"><Icon name="pin" size={14} />
-            <select aria-label="Rep location" value={settings.location} onChange={(e) => store.set((s) => { s.settings.location = e.target.value as LocationKey; })}>
-              {Object.entries(LOCATIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
-          </label>
-          <label title="Network"><Icon name="phone" size={14} />
-            <select aria-label="Network" value={settings.network} onChange={(e) => store.set((s) => { s.settings.network = e.target.value as NetworkKey; })}>
-              {Object.entries(NETWORKS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
-          </label>
-          <button className={`ghost ${settings.counterNoise ? 'on' : ''}`} aria-pressed={settings.counterNoise} onClick={() => store.set((s) => { s.settings.counterNoise = !s.settings.counterNoise; })} title="Simulate a noisy market (for testing the auto noise detection)">🔊 Simulate market</button>
-          <button className="ghost" onClick={() => { if (status === 'live') live.stop(); store.reset(true); }}><Icon name="reset" size={14} /> Reset</button>
-          <a className="ghost" href="./">Exit demo</a>
-          <span className="team">Team <b>{brand.team}</b></span>
-        </div>
+    <div className="demo3">
+      <header className="demo3-head">
+        <img src={brand.logo} alt="" />
+        <div><b>{brand.name}</b> <span className="muted">· {brand.tagline}</span></div>
+        <span className="demo3-team">Team <b>{brand.team}</b> · <a href="./">Open full app</a></span>
       </header>
-      <nav className="mobile-tabs">
-        {(['rep', 'shop', 'owner'] as const).map((v) => <button key={v} className={mobile === v ? 'on' : ''} onClick={() => setMobile(v)}>{v === 'rep' ? 'Rep' : v === 'shop' ? 'Shopkeeper' : 'Owner'}</button>)}
-      </nav>
-      <main className={`stage show-${mobile === 'owner' ? 'console' : mobile}`}>
-        <section className="col col-rep">
-          <div className="col-label"><span>1</span> Rep's phone</div>
-          <div className="phone"><div className="phone-notch" /><RepApp /></div>
-        </section>
-        <section className="col col-shop">
-          <div className="col-label"><span>2</span> Shopkeeper's phone
-            <select className="mini-sel" value={shopId} onChange={(e) => setShopPick(e.target.value)} aria-label="Which shopkeeper">
-              {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-          <div className="phone"><div className="phone-notch" /><ShopkeeperApp shopId={shopId} /></div>
-        </section>
-        <section className="col col-console">
-          <div className="col-label"><span>3</span> Owner / admin view</div>
-          <div className="owner-pane"><OwnerApp admin /></div>
-        </section>
+      <main className="demo3-stage">
+        {phones.map((p, i) => (
+          <section key={p.as} className="demo3-col">
+            <div className="demo3-label"><span>{i + 1}</span> {p.label} <small>{p.sub}</small></div>
+            <div className="demo3-phone"><iframe title={p.label} src={`./?as=${p.as}`} allow="microphone; geolocation; clipboard-write" /></div>
+          </section>
+        ))}
       </main>
     </div>
   );

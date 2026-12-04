@@ -48,7 +48,7 @@ cp .env.example .env.local     # add GEMINI_API_KEY and ADMIN_PASSWORD
 npm run dev -- --host localhost
 ```
 
-Open http://localhost:5173 in two browsers to play two roles; the dev server shares data between them.
+Open http://localhost:5173/?demo to see the **rep, malik and dukaandaar side by side** on one screen. Each phone is the real app with its own login, and all three share the same data, so every change in the app shows up there too.
 
 ## Documentation
 
