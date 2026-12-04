@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { receivePayment, upiLinkFor, claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, applyShopNote, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -117,10 +117,9 @@ async function understandReply(d: Draft, body: { text?: string; audio?: string; 
     const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'shop-reply', items: d.items.map((i) => ({ sku: i.sku, name: i.name })), ...body }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    (j.unavailable_skus || []).forEach((sku: string) => d.items.some((i) => i.sku === sku) && setItemAvailable(d.id, sku, false));
-    return { said: String(j.transcript || body.text || ''), note: String(j.note || '') };
+    return { said: String(j.transcript || body.text || ''), note: String(j.note || ''), qty: (j.qty_changes || []) as { sku: string; qty: number }[], off: ((j.unavailable_skus || []) as string[]).filter((sku) => d.items.some((i) => i.sku === sku)) };
   } catch {
-    return { said: body.text || '', note: '' };
+    return { said: body.text || '', note: '', qty: [], off: [] as string[] };
   }
 }
 
@@ -151,7 +150,7 @@ function NoteBox({ d }: { d: Draft }) {
         const m = mr.mimeType.split(';')[0];
         store.set((s) => { s.voiceNotes.push({ id, at: Date.now(), mime: m, b64 }); if (s.voiceNotes.length > 15) s.voiceNotes.splice(0, s.voiceNotes.length - 15); });
         const r = await understandReply(d, { audio: b64, mimeType: m });
-        addMessage(d.id, 'shop', r.said || '🎤', id);
+        applyShopNote(d.id, r.said || '🎤', r.qty, r.off, id);
         setBusy(false);
       };
       mr.start();
@@ -164,8 +163,8 @@ function NoteBox({ d }: { d: Draft }) {
     const tx = text.trim();
     if (!tx) return;
     setText(''); setBusy(true);
-    await understandReply(d, { text: tx });
-    addMessage(d.id, 'shop', tx);
+    const r = await understandReply(d, { text: tx });
+    applyShopNote(d.id, tx, r.qty, r.off);
     setBusy(false);
   };
   return (
@@ -533,6 +532,36 @@ export function MyReps({ shopId }: { shopId: string }) {
         <details className="muted small"><summary>{t('blocked')} · {blocked.length}</summary>
           {blocked.map((l) => <div key={l.id} className="rep-links-b">{who(l.repId).r?.name} · <button className="link small" onClick={() => removeLink(l.id)}>{t('unblock')}</button></div>)}
         </details>
+      )}
+    </div>
+  );
+}
+
+/** Rep / malik: one QR any shop can scan, plus "shop says it paid" claims to confirm. */
+export function PayCard({ userId, shopIds }: { userId: string; shopIds: string[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const link = useStore(() => upiLinkFor(userId));
+  const shops = useStore((s) => s.shops);
+  const claims = useStore((s) => s.payments.filter((p) => p.status === 'claimed' && shopIds.includes(p.shopId)));
+  return (
+    <div className="card pay-card">
+      <div className="card-h">
+        <span>💳 {t('pay_qr')}</span>
+        {link && <button className="link small" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} QR</button>}
+      </div>
+      {!link && <p className="muted small">{t('no_upi')}</p>}
+      {link && open && <><UpiQr link={link} /><p className="muted small">{t('pay_qr_sub')}</p></>}
+      {!!claims.length && (
+        <>
+          <b className="small">{t('paid_claims')}</b>
+          {claims.map((c) => (
+            <div key={c.id} className="claim-row">
+              <span>{shops.find((x) => x.id === c.shopId)?.name} · <b>{inr(c.amount)}</b> {c.mode.toUpperCase()}</span>
+              <button className="btn-a ok sm" onClick={() => receivePayment(c.shopId, c.amount, c.mode, store.get().session?.role === 'rep' ? userId : undefined, c.id)}>✓ {t('confirm_receipt')}</button>
+            </div>
+          ))}
+        </>
       )}
     </div>
   );

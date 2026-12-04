@@ -89,7 +89,7 @@ export function OrderList() {
                   </label>
                   <span className="ol-qty">
                     <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable || !!i.off || i.qty <= 1}>−</button>
-                    <b>{i.qty}</b><small className="unit">{i.unit === 'packet' ? 'pkt' : 'peti'}</small>
+                    {i.askedQty != null && <s className="muted small">{i.askedQty}</s>}<b>{i.qty}</b><small className="unit">{i.unit === 'packet' ? 'pkt' : 'peti'}</small>
                     <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable || !!i.off}>+</button>
                   </span>
                   <span className="ol-amt">{inr(i.amount)}</span>
@@ -115,12 +115,14 @@ export function OrderList() {
             <div className="verify-box">
               <b>{t('shop_changes')}:</b>
               <ul>
+                {d.items.filter((i) => i.askedQty != null && !i.unavailable).map((i) => <li key={i.sku + 'q'}>✎ {i.name}: <s>{i.askedQty}</s> → <b>{i.qty}</b> {i.unit}</li>)}
                 {d.items.filter((i) => i.unavailable).map((i) => <li key={i.sku}>☐ {i.name} — {t('not_available')}</li>)}
                 {d.changes.filter((c) => c.startsWith('Shopkeeper price')).map((c) => <li key={c}>₹ {c.replace('Shopkeeper price: ', '')}</li>)}
               </ul>
               <div className="row-btns">
-                <button className="btn-a ok big" onClick={() => finalOk()}><Icon name="check" size={16} /> {t('final_ok')} · {inr(d.orderTotal)}</button>
+                <button className="btn-a ok big" onClick={() => finalOk()}><Icon name="check" size={16} /> {t('ok_with_changes')} · {inr(d.orderTotal)}</button>
                 <button className="btn-a" onClick={changeList}>{t('change_list')}</button>
+                <button className="btn-a" onClick={() => { if (confirm(t('cancel_order') + '?')) { cancelEntry(d.id, 'rep cancelled after shopkeeper changes'); store.set((x) => { x.activeDraftId = undefined; }); } }}>✕ {t('cancel_order')}</button>
               </div>
             </div>
           )}

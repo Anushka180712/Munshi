@@ -564,10 +564,16 @@ export function upiPayee(repId = currentRepId()) {
   if (rep?.upiId) return { id: rep.upiId, name: rep.name };
   return null;
 }
+/** UPI QR for a person: a malik gets his own; a rep gets the malik's (or own). */
+export function upiLinkFor(userId: string) {
+  const u = store.get().users.find((x) => x.id === userId);
+  if (u?.role === 'owner') return u.upiId ? `upi://pay?${new URLSearchParams({ pa: u.upiId, pn: u.company || u.name, cu: 'INR' })}` : '';
+  return upiLink(0, '', userId);
+}
 export function upiLink(amount: number, ref: string, repId?: string) {
   const p = upiPayee(repId);
   if (!p) return '';
-  const q = new URLSearchParams({ pa: p.id, pn: p.name, am: String(Math.round(amount)), cu: 'INR', tn: `${ref} balance` });
+  const q = new URLSearchParams({ pa: p.id, pn: p.name, cu: 'INR', ...(amount > 0 ? { am: String(Math.round(amount)), tn: `${ref} balance` } : {}) });
   return `upi://pay?${q.toString()}`;
 }
 
@@ -726,6 +732,42 @@ export function setItemAvailable(draftId: string, sku: string, available: boolea
   const it = d.items.find((i) => i.sku === sku);
   log('confirm', available ? `Shopkeeper ticked ${it?.name}` : `Shopkeeper cannot supply ${it?.name}`, { ok: available });
   if (!available) notifyRep(`[EVENT] Shopkeeper unticked ${it?.name} on ${draftId}: they cannot supply it (shown struck off). Tell the rep in a few words.`, d.repId);
+}
+
+/** Shopkeeper's note / voice reply turned into real changes ("40 hi ho payega" → qty 40, "tel nahi hai" → struck).
+ *  Any change = the shopkeeper's answer: the rep (and malik) get "40 chalega?" with Final OK / Change / Cancel. */
+export function applyShopNote(draftId: string, said: string, qtyChanges: { sku: string; qty: number }[] = [], unavailable: string[] = [], voiceId?: string) {
+  const s = store.get();
+  const d = s.drafts.find((x) => x.id === draftId);
+  if (!d || !['awaiting_shopkeeper', 'shop_verified'].includes(d.status)) { if (d) addMessage(draftId, 'shop', said || '🎤', voiceId); return { changed: [] as string[] }; }
+  const shop = s.shops.find((x) => x.id === d.shopId)!;
+  const changed: string[] = [];
+  store.set((st) => {
+    const x = st.drafts.find((y) => y.id === draftId)!;
+    for (const q of qtyChanges) {
+      const it = x.items.find((i) => i.sku === q.sku);
+      const n = Math.round(Number(q.qty));
+      if (!it || !(n > 0) || n === it.qty) continue;
+      it.askedQty = it.askedQty ?? it.qty;
+      it.qty = n;
+      it.amount = Math.round(it.rate * n);
+      changed.push(`${it.name}: ${it.askedQty} → ${n} ${it.unit}`);
+    }
+    for (const sku of unavailable) { const it = x.items.find((i) => i.sku === sku); if (it && !it.unavailable) { it.unavailable = true; changed.push(`${it.name}: not available`); } }
+    x.orderTotal = sumItems(x.items);
+    x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
+    (x.messages ||= []).push({ id: Math.random().toString(36).slice(2, 9), from: 'shop', text: (said || '🎤').trim(), at: Date.now(), voiceId });
+    if (changed.length) {
+      x.status = 'shop_verified';
+      x.changes = [...x.changes.filter((c) => !c.startsWith('Shopkeeper:')), ...changed.map((c) => 'Shopkeeper: ' + c)];
+      x.confirmation = { method: 'note', at: Date.now(), gps: shop.gps, distanceM: 0, verified: true, reason: `Shopkeeper replied with changes: ${changed.join('; ')}`, transcript: said };
+    }
+  });
+  notifyRep(changed.length
+    ? `[EVENT] Shopkeeper ${shop.owner} replied: "${said}". Changes: ${changed.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Ask the rep in ONE short line, e.g. "Dukaandaar sirf 40 lega. 40 chalega?" If yes → commit_entry ${draftId}. If they want to cancel → cancel_entry. If they want to change → prepare_entry.`
+    : `[EVENT] Shopkeeper wrote on ${draftId}: "${said}". Tell the rep in one short line.`, d.repId);
+  log('confirm', changed.length ? `Shopkeeper changed the order: ${changed.join('; ')}` : 'Shopkeeper sent a note', { ok: true, detail: said });
+  return { changed };
 }
 
 export function addMessage(draftId: string, from: 'rep' | 'shop', text: string, voiceId?: string) {

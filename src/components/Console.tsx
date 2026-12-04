@@ -4,6 +4,7 @@ import { useStore, store, inr, log, metric, notifyRep, type Metric, type Timelin
 import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
+import { PayCard } from './ShopApp';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
@@ -216,9 +217,11 @@ async function playClip(id: string) {
 
 function Books() {
   const s = useScoped();
+  const ownerId = useContext(ScopeCtx);
   const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
   return (
     <div className="books">
+      {ownerId && <PayCard userId={ownerId} shopIds={s.shops.map((x) => x.id)} />}
       <h4>Entries</h4>
       {!s.drafts.length && <Empty text="No entries yet." />}
       <table>
@@ -402,9 +405,10 @@ function OrdersBoard() {
                     {d.items.map((i) => (
                       <li key={i.sku} className={i.off || i.unavailable ? 'off' : ''}>
                         {isP && ownerId ? <input type="checkbox" checked={!i.off} onChange={(e) => setRepTick(d.id, i.sku, e.target.checked)} aria-label={i.name} /> : null}
-                        <span>{i.qty} {i.unit} {i.name}</span><span>{inr(i.amount)}</span>
+                        <span>{i.askedQty != null && <s>{i.askedQty} </s>}{i.qty} {i.unit} {i.name}{i.unavailable ? ' · not available' : ''}</span><span>{inr(i.amount)}</span>
                       </li>
                     ))}
+                    {d.messages?.map((m) => <li key={m.id}><span>💬 <b>{m.from === 'shop' ? sh?.owner || 'Shop' : m.from === 'malik' ? 'You' : rep(d.repId)}:</b> {m.text}</span></li>)}
                     {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
                   </ul>
                   <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>

@@ -24,7 +24,7 @@ export function Header({ title }: { title?: string }) {
       </div>
       <span className={`sync-dot ${sync}`} title={sync === 'live' ? t('sync_live') : t('sync_local')} aria-label={sync === 'live' ? t('sync_live') : t('sync_local')} />
       {live_ === 'live' && <span className="live-pill live"><i /> LIVE</span>}
-      {who && <button className="head-logout" onClick={() => { if (confirm(t('logout') + '?')) logout(); }} aria-label={t('logout')} title={t('logout')}>⎋ <span>{t('logout')}</span></button>}
+      {who && <button className="head-logout" onClick={() => { if (confirm(t('logout') + '?')) logout(); }} aria-label={t('logout')} title={t('logout')}><Icon name="x" size={13} /> <span>{t('logout')}</span></button>}
     </header>
   );
 }
@@ -98,7 +98,6 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
         <TextSize />
       </div>
       {extra}
-      <button className="btn-a" onClick={logout}>{t('logout')}</button>
       <p className="muted small center">{brand.name} · Team {brand.team}</p>
     </div>
   );

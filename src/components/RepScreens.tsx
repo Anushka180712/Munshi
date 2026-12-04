@@ -7,7 +7,7 @@ import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
 import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
-import { UpiQr } from './ShopApp';
+import { UpiQr, PayCard } from './ShopApp';
 
 const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' ? s.userId : ''; };
 
@@ -42,6 +42,7 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
   };
   return (
     <>
+      <PayCard userId={rep!} shopIds={links.filter((l) => l.status === 'connected').map((l) => l.shopId)} />
       <input className="search" placeholder={t('search_shops')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_shops')} />
       {!!links.length && <p className="muted small">✓ {links.filter((l) => l.status === 'connected').length} {t('linked')} · ⏳ {links.filter((l) => l.status === 'pending').length} {t('request_sent')}</p>}
       {!list.length && <div className="empty-card">{t('no_shops_here')} <button className="link" onClick={onFind}>{t('find_shops')} →</button></div>}

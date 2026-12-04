@@ -5,11 +5,11 @@ import { useSyncExternalStore } from 'react';
 import { PRODUCTS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
-export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
+export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean; /** what the rep asked for, when the shopkeeper changed the quantity */ askedQty?: number };
 export type ChatMsg = { id: string; from: 'rep' | 'shop' | 'malik'; text: string; at: number; voiceId?: string };
 
 export type Confirmation = {
-  method: 'tap' | 'voice';
+  method: 'tap' | 'voice' | 'note';
   at: number;
   gps: { lat: number; lng: number };
   distanceM: number;

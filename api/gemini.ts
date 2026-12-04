@@ -193,10 +193,11 @@ export async function POST(req: Request): Promise<Response> {
       parts.push({ text:
         `An Indian shopkeeper is checking an order list from a sales rep. ${b.audio ? 'Listen to their voice message' : `Their typed message: "${b.text}"`}. ` +
         'People mix languages (Hindi, English, Marathi…). Find which of these list items they say they do NOT have / cannot supply / want removed ("nahi hai", "khatam", "hata do", "tick hata do", "untick"). ' +
+        'If they say they can only take/give a different quantity ("40 hi ho payega", "sirf do peti", "only 3 boxes"), put it in qty_changes with that number for the item they mean (if only one item is on the list, it is that item). ' +
         'Only use SKUs from the list. Also give the exact transcript (their own words and language mix) and a very short note for the rep (max 8 words, same language), or empty if nothing else was said.\nList:\n' + list });
       const { j, model } = await generateWithFallback(key, {
         contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { transcript: { type: 'STRING' }, unavailable_skus: { type: 'ARRAY', items: { type: 'STRING' } }, note: { type: 'STRING' } }, required: ['transcript', 'unavailable_skus'] } },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { transcript: { type: 'STRING' }, unavailable_skus: { type: 'ARRAY', items: { type: 'STRING' } }, qty_changes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { sku: { type: 'STRING' }, qty: { type: 'NUMBER' } }, required: ['sku', 'qty'] } }, note: { type: 'STRING' } }, required: ['transcript', 'unavailable_skus'] } },
       }, FAST_MODELS);
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
