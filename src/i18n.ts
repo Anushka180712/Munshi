@@ -1,21 +1,21 @@
 // Languages Munshi can speak. `speak` goes into Gemini's instructions; `ui` labels the rep's app.
 // Add a language: copy one block, translate the strings. Gemini Live understands all of these natively.
 export const LANGS = {
-  hinglish: {
-    label: 'Hinglish',
-    speak: 'natural Hinglish (Hindi + English mix, Roman-script style)',
+  english: {
+    label: 'English',
+    speak: 'simple Indian English',
     ui: {
-      hero: 'Bolo, aur hisaab ho gaya.',
-      hint: 'Mic dabaiye aur waise hi boliye jaise dukaan pe bolte ho:',
-      sample: 'Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.',
+      hero: 'Just say it. The books are done.',
+      hint: 'Tap the mic and talk the way you do at the shop:',
+      sample: 'Sharma ji, twenty cartons Parle-G, got twelve and a half thousand cash, come again next Tuesday.',
       tap: 'Tap to talk to Munshi',
       connecting: 'Connecting to Gemini Live…',
-      listening: 'Listening… beech mein tok sakte ho',
-      speaking: 'Munshi bol raha hai — interrupt anytime',
-      type: 'Ya type karo…',
-      photo: 'Diary ki photo',
+      listening: 'Listening… you can interrupt',
+      speaking: 'Munshi is speaking — interrupt anytime',
+      type: 'Or type…',
+      photo: 'Diary photo',
     },
-    quick: ['Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana', 'Nahi nahi, bees nahi, pachchees peti', 'Haan, theek hai', 'Sharma ji ka kitna baaki hai?', 'Aur do peti Monaco bhi daal do'],
+    quick: ['Sharma ji, twenty cartons Parle-G, got 12,500 cash, come again next Tuesday', 'No, not twenty, twenty-five cartons', 'Yes, correct', 'How much does Sharma ji owe?'],
   },
   hindi: {
     label: 'हिन्दी',
@@ -48,22 +48,6 @@ export const LANGS = {
       photo: 'डायरीचा फोटो',
     },
     quick: ['शर्मा जी, वीस पेटी पारले-जी, साडे बारा हजार कॅश मिळाले, पुढच्या मंगळवारी परत या', 'नाही, वीस नाही पंचवीस पेटी', 'हो, बरोबर आहे'],
-  },
-  english: {
-    label: 'English',
-    speak: 'simple Indian English',
-    ui: {
-      hero: 'Just say it. The books are done.',
-      hint: 'Tap the mic and talk the way you do at the shop:',
-      sample: 'Sharma ji, twenty cartons Parle-G, got twelve and a half thousand cash, come again next Tuesday.',
-      tap: 'Tap to talk to Munshi',
-      connecting: 'Connecting to Gemini Live…',
-      listening: 'Listening… you can interrupt',
-      speaking: 'Munshi is speaking — interrupt anytime',
-      type: 'Or type…',
-      photo: 'Diary photo',
-    },
-    quick: ['Sharma ji, twenty cartons Parle-G, got 12,500 cash, come again next Tuesday', 'No, not twenty, twenty-five cartons', 'Yes, correct', 'How much does Sharma ji owe?'],
   },
   tamil: {
     label: 'தமிழ்',

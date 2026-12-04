@@ -2,10 +2,11 @@
 // local keys (session, settings, live audio state) stay on this device.
 // This is the "mock backend": shops, ledger, orders, visits, confirmations, audit trail.
 import { useSyncExternalStore } from 'react';
-import { SHOPS, PRODUCTS, type Shop, type Product, type LocationKey, type NetworkKey } from './seed';
+import { SHOPS, PRODUCTS, USERS, LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
-export type LineItem = { sku: string; name: string; qty: number; unit: 'peti'; rate: number; amount: number; packs: number };
+export type LineItem = { sku: string; name: string; qty: number; unit: 'peti'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean };
+export type ChatMsg = { id: string; from: 'rep' | 'shop'; text: string; at: number; voiceId?: string };
 
 export type Confirmation = {
   method: 'tap' | 'voice';
@@ -33,7 +34,9 @@ export type DraftStatus =
 export type Draft = {
   id: string;
   shopId: string;
+  repId?: string;
   items: LineItem[];
+  messages?: ChatMsg[];
   orderTotal: number;
   payment: { amount: number; mode: 'cash' | 'upi' | 'cheque' | 'none' };
   nextVisit: { date: string; label: string } | null;
@@ -75,11 +78,14 @@ export type Voiceprint = { shopId: string; vector: number[]; enrolledAt: number;
 
 export type Session =
   | { role: 'rep'; userId: string; name: string }
-  | { role: 'shop'; shopId: string; name: string }
-  | { role: 'owner'; userId: string; name: string };
+  | { role: 'shop'; userId: string; shopId: string; name: string }
+  | { role: 'owner'; userId: string; name: string }
+  | { role: 'admin'; userId: string; name: string };
 
 export type State = {
   // ── shared (synced across phones) ──
+  users: User[];
+  links: Link[];
   shops: Shop[];
   products: Product[];
   drafts: Draft[];
@@ -95,10 +101,12 @@ export type State = {
   ownerSummary?: { text: string; at: number; model?: string; ms?: number };
   waRetries: Record<string, number>;
   /** Messages for Munshi on the rep's phone (shopkeeper confirmed, owner approved…), delivered across devices. */
-  repEvents: { id: string; at: number; text: string }[];
+  repEvents: { id: string; at: number; text: string; repId?: string }[];
+  /** Short voice notes (opus, base64) attached to order chats. */
+  voiceNotes: { id: string; at: number; mime: string; b64: string }[];
   // ── this device only ──
   session?: Session;
-  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; bigText: boolean; autoLang: boolean };
+  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };
   live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean };
   transcript: { id: string; who: 'rep' | 'munshi' | 'system'; text: string; at: number; final?: boolean }[];
   activeDraftId?: string;
@@ -108,13 +116,16 @@ export type State = {
 };
 
 export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus'] as const;
-export const SHARED_KEYS = ['shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
+export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 
-const KEY = 'munshi-state-v6';
+const KEY = 'munshi-state-v7';
 
 function initial(): State {
   return {
+    users: structuredClone(USERS),
+    links: structuredClone(LINKS),
+    voiceNotes: [],
     shops: structuredClone(SHOPS),
     products: structuredClone(PRODUCTS),
     drafts: [],
@@ -128,7 +139,7 @@ function initial(): State {
     offlineQueue: [],
     waRetries: {},
     repEvents: [],
-    settings: { location: 'at-sharma', network: '4g', speakerThreshold: 0.63, kiranaNoise: false, counterNoise: false, lang: 'hinglish', bigText: false, autoLang: true },
+    settings: { location: 'at-sharma', network: '4g', speakerThreshold: 0.63, kiranaNoise: false, counterNoise: false, lang: 'english', textScale: 1, autoLang: false },
     live: { status: 'idle' },
     transcript: [],
   };
@@ -167,7 +178,7 @@ function emit() {
 /** Stamp updatedAt on any draft/shop that changed, so two phones can merge safely. */
 function stamp(prev: State, next: State) {
   const now = Date.now();
-  for (const k of ['drafts', 'shops'] as const) {
+  for (const k of ['drafts', 'shops', 'users', 'links'] as const) {
     const before = new Map((prev[k] as { id: string }[]).map((x) => [x.id, JSON.stringify(x)]));
     (next[k] as { id: string; updatedAt?: number }[]).forEach((x) => {
       const b = before.get(x.id);
@@ -259,9 +270,13 @@ export function metric(kind: Metric['kind'], ms: number, label?: string) {
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
 /** Tell Munshi (on whichever phone the rep is using) that something happened. */
-export function notifyRep(text: string) {
+export function notifyRep(text: string, repId?: string) {
   store.set((s) => {
-    s.repEvents.push({ id: Math.random().toString(36).slice(2, 10), at: Date.now(), text });
+    s.repEvents.push({ id: Math.random().toString(36).slice(2, 10), at: Date.now(), text, repId });
     if (s.repEvents.length > 40) s.repEvents.splice(0, s.repEvents.length - 40);
   });
 }
+
+/** Which rep is using this phone (undefined for shopkeeper/admin). */
+export const currentRepId = () => { const se = state.session; return se?.role === 'rep' ? se.userId : undefined; };
+export const linkOf = (repId: string | undefined, shopId: string) => state.links.find((l) => l.repId === repId && l.shopId === shopId);

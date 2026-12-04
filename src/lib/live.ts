@@ -1,7 +1,7 @@
 // Gemini Live API client (raw WebSocket, ephemeral token from our server).
 import { brand } from '../../brand.config';
 import { systemInstruction, toolDeclarations, runTool } from '../agent/agent';
-import { store, log, metric } from '../backend/store';
+import { store, log, metric, currentRepId } from '../backend/store';
 import { startMic, f32ToPcm16Base64, base64ToBytes, pcm16ToF32, decodeTo16k, Player, type MicHandle } from './audio';
 import { kiranaNoise } from './speaker';
 import { detectLang } from './langdetect';
@@ -43,11 +43,16 @@ export class LiveSession {
   private startedAt = 0;
   private delivered = new Set<string>();
   private unsubEvents?: () => void;
+  /** Tell Munshi about something the rep did in the app (tap, Send…). */
+  appEvent(text: string) {
+    if (store.get().live.status === 'live') this.sendText(`[EVENT] ${text}`, true);
+  }
   /** Deliver events from any device (shopkeeper's phone, owner's dashboard) to this live session. */
   private pumpEvents = () => {
     if (store.get().live.status !== 'live') return;
     for (const e of store.get().repEvents) {
       if (e.at < this.startedAt || this.delivered.has(e.id)) continue;
+      if (e.repId && e.repId !== currentRepId()) continue;
       this.delivered.add(e.id);
       this.sendEvent(e.text);
     }
@@ -176,7 +181,7 @@ export class LiveSession {
     });
     // Kick off the greeting
     const focus = store.get().shops.find((x) => x.id === store.get().focusShopId);
-    this.sendText(`[EVENT] Session started. Greet the rep.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}`, true);
+    this.sendText(`[EVENT] Session started. Greet the rep.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}${store.get().activeDraftId ? ` The current order list is draft_id ${store.get().activeDraftId}; keep adding to it.` : ''}`, true);
   }
 
   private parse(d: unknown): any {

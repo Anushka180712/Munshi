@@ -187,6 +187,18 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
 
+    if (b.task === 'transcribe') {
+      // Shopkeeper's short voice message to the rep → text, in the words and language they used.
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts: [
+          { inlineData: { mimeType: b.mimeType || 'audio/webm', data: b.audio } },
+          { text: 'Transcribe this short voice message from an Indian shopkeeper to a sales rep exactly as spoken. People mix languages (Hindi, English, Marathi, etc.); keep their words and mix, write Hindi/Marathi words in the script they would usually type (Roman is fine). No translation, no extra words. If nothing clear was said, return an empty string.' },
+        ] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
     if (b.task === 'translate-ui') {
       // Translate the app's labels once per language (cached on the phone).
       const { j, model } = await generateWithFallback(key, {

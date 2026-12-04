@@ -1,15 +1,16 @@
-import { brand } from '../../brand.config';
 // The shopkeeper's side of Munshi: connection requests, orders to confirm (with the final say on
 // price), a clean khata with filters, their own price list, and one-time voice setup.
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { recordShopkeeperReply, respondConnection, saveCatalog, upiLink, type PriceEdit } from '../backend/api';
+import { recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
+import { Messages } from './OrderList';
+import { MapView, myLocation, gmapsLink } from './MapView';
 import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
 import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
 import { live } from '../lib/live';
 import { useT } from '../strings';
-import { DraftLines, Icon, time, STATUS_LABEL, STATUS_KEY } from './ui';
+import { Icon, time, STATUS_KEY } from './ui';
 
 const ENROL_MS = 5000;
 const REPLY_MS = 3500;
@@ -37,36 +38,48 @@ async function capture(ms: number, setLvl: (v: number) => void, signal?: AbortSi
   }
 }
 
-export function ShopInbox({ shopId }: { shopId: string }) {
+export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => void }) {
   const t = useT();
-  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
-  const drafts = useStore((s) => s.drafts.filter((d) => d.shopId === shopId && d.wa));
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId));
+  const users = useStore((s) => s.users);
+  const requests = useStore((s) => s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep'));
+  const drafts = useStore((s) => s.drafts.filter((d) => d.shopId === shopId));
   const vp = useStore((s) => s.voiceprints.find((v) => v.shopId === shopId));
-  const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper');
-  const recent = [...drafts].reverse().filter((d) => d.status !== 'awaiting_shopkeeper').slice(0, 4);
+  const writing = drafts.filter((d) => d.status === 'draft' && d.items.length && Date.now() - d.updatedAt < 30 * 60_000);
+  const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper' && d.wa);
+  const recent = [...drafts].reverse().filter((d) => d.wa && d.status !== 'awaiting_shopkeeper').slice(0, 4);
+  const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Rep';
 
   if (!shop) return null;
   return (
     <div className="screen pad">
-      {shop.status === 'pending' && (
-        <div className="card connect">
-          <div className="card-h"><Icon name="user" size={16} /> {brand.company.split(',')[0]} · {brand.repName}</div>
-          <p>{t('connect_req')}</p>
+      {!shop.pinned && onPin && (
+        <button className="card pin-nudge" onClick={onPin}>📍 {t('pin_hint')} →</button>
+      )}
+      {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
+      {requests.map((l) => (
+        <div key={l.id} className="card connect">
+          <div className="card-h"><Icon name="user" size={16} /> <b>{repName(l.repId)}</b>&nbsp;{t('wants_link')}</div>
           <div className="row-btns">
-            <button className="btn-a ok" onClick={() => respondConnection(shopId, 'connected')}><Icon name="check" size={15} /> {t('accept')}</button>
-            <button className="btn-a" onClick={() => respondConnection(shopId, 'denied')}><Icon name="x" size={15} /> {t('deny')}</button>
-            <button className="btn-a danger" onClick={() => respondConnection(shopId, 'blocked')}>⛔ {t('block')}</button>
+            <button className="btn-a ok" onClick={() => respondLink(l.id, 'connected')}><Icon name="check" size={15} /> {t('accept')}</button>
+            <button className="btn-a" onClick={() => respondLink(l.id, 'denied')}><Icon name="x" size={15} /> {t('deny')}</button>
+            <button className="btn-a danger" onClick={() => respondLink(l.id, 'blocked')}>⛔ {t('block')}</button>
           </div>
         </div>
-      )}
-      {shop.status === 'blocked' && <div className="card muted-card">⛔ {t('blocked')} · <button className="link" onClick={() => respondConnection(shopId, 'connected')}>Unblock</button></div>}
+      ))}
 
-      {!vp && shop.status !== 'blocked' && <VoiceSetup shopId={shopId} />}
+      {writing.map((d) => (
+        <div key={d.id} className="card writing" aria-live="polite">
+          <div className="card-h"><span className="dots"><i /><i /><i /></span> {repName(d.repId)}: {t('being_prepared')}</div>
+          <div className="w-items">{d.items.map((i) => <span key={i.sku}>{i.qty} × {i.name}</span>)}</div>
+        </div>
+      ))}
 
       <h3 className="sec-h">{t('waiting_orders')}</h3>
       {!open.length && <div className="empty-card">{t('nothing_waiting')}</div>}
-      {shop.status !== 'pending' && open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} />)}
-      {shop.status === 'pending' && open.length > 0 && <div className="empty-card">↑ {t('accept')} → {open.length} {t('orders')}</div>}
+      {open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} repName={repName(d.repId)} />)}
+
+      {!vp && <VoiceSetup shopId={shopId} />}
 
       {recent.length > 0 && <h3 className="sec-h">{t('orders')}</h3>}
       {recent.map((d) => <OrderRow key={d.id} d={d} />)}
@@ -74,7 +87,60 @@ export function ShopInbox({ shopId }: { shopId: string }) {
   );
 }
 
-function ConfirmCard({ d, shopId }: { d: Draft; shopId: string }) {
+/** Shopkeeper's note to the rep: typed, or spoken (kept as a voice note + written out). */
+function NoteBox({ draftId }: { draftId: string }) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [rec, setRec] = useState<MediaRecorder | null>(null);
+  const [busy, setBusy] = useState(false);
+  const voice = async () => {
+    if (rec) { rec.stop(); return; }
+    live.micPaused = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 });
+      const parts: Blob[] = [];
+      mr.ondataavailable = (e) => parts.push(e.data);
+      const stopTimer = setTimeout(() => mr.state === 'recording' && mr.stop(), 15000);
+      mr.onstop = async () => {
+        clearTimeout(stopTimer);
+        stream.getTracks().forEach((x) => x.stop());
+        live.micPaused = false;
+        setRec(null);
+        setBusy(true);
+        const blob = new Blob(parts, { type: mr.mimeType });
+        const b64 = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+        const id = Math.random().toString(36).slice(2, 10);
+        store.set((s) => { s.voiceNotes.push({ id, at: Date.now(), mime: mr.mimeType.split(';')[0], b64 }); if (s.voiceNotes.length > 15) s.voiceNotes.splice(0, s.voiceNotes.length - 15); });
+        let said = '';
+        try {
+          const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'transcribe', audio: b64, mimeType: mr.mimeType.split(';')[0] }) });
+          const j = await r.json();
+          if (r.ok) said = j.text || '';
+        } catch {}
+        addMessage(draftId, 'shop', said || '🎤', id);
+        setBusy(false);
+      };
+      mr.start();
+      setRec(mr);
+    } catch (e) {
+      live.micPaused = false;
+    }
+  };
+  const send = () => { addMessage(draftId, 'shop', text); setText(''); };
+  return (
+    <form className="note-box" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('write_comment')} aria-label={t('comment')} />
+      <button type="button" className={`mic-btn ${rec ? 'rec' : ''}`} onClick={voice} disabled={busy} aria-label={t('voice_msg')} title={t('voice_msg')}>
+        {busy ? <span className="spinner" /> : rec ? '■' : <Icon name="mic" size={16} />}
+      </button>
+      <button className="btn-a" disabled={!text.trim()}>{t('send')}</button>
+    </form>
+  );
+}
+
+function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName: string }) {
   const t = useT();
   const s = useStore((x) => x);
   const shop = s.shops.find((x) => x.id === shopId)!;
@@ -93,7 +159,7 @@ function ConfirmCard({ d, shopId }: { d: Draft; shopId: string }) {
     if (disc) rate = Math.round(rate * (1 - disc / 100));
     return { ...i, rate, amount: rate * i.qty };
   });
-  const total = preview.reduce((a, i) => a + i.amount, 0);
+  const total = preview.filter((i) => !i.unavailable).reduce((a, i) => a + i.amount, 0);
 
   const gps = () => ({ lat: shop.gps.lat + (Math.random() - 0.5) * 0.0001, lng: shop.gps.lng + (Math.random() - 0.5) * 0.0001 });
 
@@ -136,10 +202,12 @@ function ConfirmCard({ d, shopId }: { d: Draft; shopId: string }) {
 
   return (
     <div className="card order-card">
-      <div className="card-h"><span className="pill-new">NEW</span> {t('from_rep')} · {d.id} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
+      <div className="card-h"><span className="pill-new">NEW</span> {repName} · {d.id} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
+      <p className="muted small">{t('untick_hint')}</p>
       <div className="lines">
         {preview.map((i) => (
-          <div className="line" key={i.sku}>
+          <div className={`line tickable ${i.unavailable ? 'struck' : ''}`} key={i.sku}>
+            <input type="checkbox" className="tick" checked={!i.unavailable} onChange={(e) => setItemAvailable(d.id, i.sku, e.target.checked)} aria-label={i.name} />
             <span className="q">{i.qty}</span>
             <span className="n">peti {i.name}</span>
             {editing ? (
@@ -158,6 +226,8 @@ function ConfirmCard({ d, shopId }: { d: Draft; shopId: string }) {
         <div className="line bal"><span /><span className="n">{t('balance')}</span><span /><span className="a">{inr(d.prevBalance + total - d.payment.amount)}</span></div>
         {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
       </div>
+      <Messages d={d} />
+      <NoteBox draftId={d.id} />
       <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} / {t('discount')} · <span className="muted">{t('final_say')}</span></button>
       <div className="row-btns col">
         <button className="btn-a ok big" disabled={!delivered || rec !== 'idle'} onClick={() => tap(true)}><Icon name="check" size={18} /> {t('confirm')} {inr(total)}</button>
@@ -214,6 +284,27 @@ export function VoiceSetup({ shopId }: { shopId: string }) {
         {rec ? <><span className="rec-dot" /> <Meter v={lvl} /></> : <><Icon name="mic" size={15} /> {vp ? t('re_enrol') : t('record')}</>}
       </button>
       {msg && <div className="err">{msg}</div>}
+    </div>
+  );
+}
+
+export function PinShop({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const [p, setP] = useState(shop.gps);
+  const [msg, setMsg] = useState('');
+  const gps = async () => { try { const g = await myLocation(); setP(g); } catch (e: any) { setMsg(e.message); } };
+  return (
+    <div className="card pin-card" id="pin-shop">
+      <div className="card-h">📍 {t('pin_shop')}</div>
+      <p className="muted small">{t('pin_hint')}</p>
+      <MapView center={p} zoom={16} pins={[{ id: 'pin', lat: p.lat, lng: p.lng, label: shop.name, kind: 'pin' }]} onPick={setP} height={200} />
+      <div className="row-btns">
+        <button className="btn-a" onClick={gps}>🎯 {t('use_gps')}</button>
+        <button className="btn-a ok" onClick={() => { pinShop(shopId, p); setMsg('✓ ' + t('pin_saved')); }}>{t('save')}</button>
+        <a className="btn-a" href={gmapsLink(p)} target="_blank" rel="noreferrer">{t('open_gmaps')}</a>
+      </div>
+      {msg && <div className="note">{msg}</div>}
     </div>
   );
 }

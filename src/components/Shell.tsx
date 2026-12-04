@@ -1,8 +1,9 @@
-// Mobile app shell: header, bottom navigation, login, and the "Me" screen.
-import { useState, type ReactNode } from 'react';
+// Mobile app shell: header, bottom navigation, the first page (language, text size, login / sign up) and "Me".
+import { useEffect, useState, type ReactNode } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, type Session } from '../backend/store';
-import { addShop } from '../backend/api';
+import { createShop, normPhone } from '../backend/api';
+import type { User } from '../backend/seed';
 import { LANGS, type LangKey } from '../i18n';
 import { useT, type StrKey } from '../strings';
 import { live } from '../lib/live';
@@ -10,7 +11,6 @@ import { Icon } from './ui';
 
 export function Header({ title }: { title?: string }) {
   const t = useT();
-  const lang = useStore((s) => s.settings.lang);
   const sync = useStore((s) => s.syncStatus);
   const live_ = useStore((s) => s.live.status);
   return (
@@ -22,9 +22,6 @@ export function Header({ title }: { title?: string }) {
       </div>
       <span className={`sync-dot ${sync}`} title={sync === 'live' ? t('sync_live') : t('sync_local')} aria-label={sync === 'live' ? t('sync_live') : t('sync_local')} />
       {live_ === 'live' && <span className="live-pill live"><i /> LIVE</span>}
-      <select className="lang-sel" aria-label={t('language')} value={lang} onChange={(e) => store.set((s) => { s.settings.lang = e.target.value as LangKey; s.settings.autoLang = false; })}>
-        {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-      </select>
     </header>
   );
 }
@@ -48,124 +45,215 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return <div className="m-app">{children}</div>;
 }
 
+export function LangPicker() {
+  const lang = useStore((s) => s.settings.lang);
+  return (
+    <div className="lang-grid" role="radiogroup">
+      {(Object.keys(LANGS) as LangKey[]).map((k) => (
+        <button key={k} role="radio" aria-checked={lang === k} className={lang === k ? 'on' : ''} onClick={() => store.set((s) => { s.settings.lang = k; s.settings.langChosen = true; })}>
+          {LANGS[k].label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TextSize() {
+  const t = useT();
+  const v = useStore((s) => s.settings.textScale);
+  return (
+    <label className="text-size">
+      <span className="a-small">A</span>
+      <input type="range" min={0.9} max={1.6} step={0.05} value={v} aria-label={t('text_size')} onChange={(e) => store.set((s) => { s.settings.textScale = +e.target.value; })} />
+      <span className="a-big">A</span>
+    </label>
+  );
+}
+
+export function logout() {
+  if (store.get().live.status === 'live') live.stop();
+  store.set((x) => { x.session = undefined; x.focusShopId = undefined; x.activeDraftId = undefined; x.transcript = []; });
+}
+
 export function MeScreen({ extra }: { extra?: ReactNode }) {
   const t = useT();
   const s = useStore((x) => x);
   const who = s.session;
+  const u = s.users.find((x) => x.id === who?.userId);
   return (
     <div className="screen pad">
       <div className="card me-card">
         <div className="me-av">{who?.name?.[0] || '?'}</div>
-        <div><b>{who?.name}</b><span>{who ? t(who.role === 'shop' ? 'shopkeeper' : who.role) : ''}</span></div>
+        <div><b>{who?.name}</b><span>{who ? t(who.role === 'shop' ? 'shopkeeper' : who.role) : ''}{u?.phone ? ` · ${u.phone}` : u?.email ? ` · ${u.email}` : ''}</span></div>
       </div>
       <div className="card settings">
-        <label>{t('language')}
-          <select value={s.settings.lang} onChange={(e) => store.set((x) => { x.settings.lang = e.target.value as LangKey; })}>
-            {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-        </label>
+        <b>{t('language')}</b>
+        <LangPicker />
+        <b>{t('text_size')}</b>
+        <TextSize />
         <label className="sw"><input type="checkbox" checked={s.settings.autoLang} onChange={(e) => store.set((x) => { x.settings.autoLang = e.target.checked; })} /> {t('auto_lang')}</label>
-        <label className="sw"><input type="checkbox" checked={s.settings.bigText} onChange={(e) => store.set((x) => { x.settings.bigText = e.target.checked; })} /> {t('big_text')} (A+)</label>
       </div>
       {extra}
-      <button className="btn-a" onClick={() => { if (s.live.status === 'live') live.stop(); store.set((x) => { x.session = undefined; x.focusShopId = undefined; x.transcript = []; }); }}>
-        {t('logout')}
-      </button>
+      <button className="btn-a" onClick={logout}>{t('logout')}</button>
       <p className="muted small center">Team {brand.team} · {brand.company}</p>
     </div>
   );
 }
 
+type Role = 'rep' | 'shop' | 'owner';
+
 export function Login() {
   const t = useT();
-  const [role, setRole] = useState<'rep' | 'shop' | 'owner' | null>(null);
-  const [user, setUser] = useState('');
-  const [phone, setPhone] = useState('');
-  const [otpSent, setOtpSent] = useState<string | null>(null);
-  const [otp, setOtp] = useState('');
-  const [reg, setReg] = useState(false);
+  const users = useStore((s) => s.users);
+  const [role, setRole] = useState<Role | null>(null);
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [id, setId] = useState('');
+  const [name, setName] = useState('');
   const [shopName, setShopName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
   const [area, setArea] = useState('');
-  const [err, setErr] = useState('');
-  const lang = useStore((s) => s.settings.lang);
+  const [otp, setOtp] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const [err, setErr] = useState<{ text: string; switchTo?: 'login' | 'signup' } | null>(null);
 
-  const go = (s: Session) => store.set((x) => { x.session = s; });
-  const digits = phone.replace(/\D/g, '').slice(-10);
+  // Demo OTP: shown on screen and filled in automatically, so it never blocks anyone.
+  useEffect(() => {
+    if (!sent) return;
+    const tm = setTimeout(() => setOtp(sent), 700);
+    return () => clearTimeout(tm);
+  }, [sent]);
+
+  const reset = (r: Role | null, m: 'login' | 'signup' = 'login') => { setRole(r); setMode(m); setSent(null); setOtp(''); setErr(null); };
+  const isEmail = id.includes('@');
+  const key = isEmail ? id.trim().toLowerCase() : normPhone(id);
+  const find = () => users.find((u) => u.role === role && (isEmail ? u.email?.toLowerCase() === key : u.phone === key));
 
   const sendOtp = () => {
-    if (digits.length !== 10) { setErr(t('phone_hint')); return; }
-    setErr('');
-    setOtpSent(String(1000 + Math.floor(Math.random() * 9000)));
+    setErr(null);
+    if (!isEmail && key.length !== 10) return setErr({ text: role === 'rep' ? t('phone_or_email') : t('phone_hint') });
+    const u = find();
+    const shopByPhone = role === 'shop' && !isEmail ? store.get().shops.find((s) => s.phone === key) : undefined;
+    if (mode === 'login' && !u && !shopByPhone) return setErr({ text: t('no_account'), switchTo: 'signup' });
+    if (mode === 'signup' && (u || (role === 'shop' && shopByPhone && users.some((x) => x.shopId === shopByPhone.id)))) return setErr({ text: t('already_exists'), switchTo: 'login' });
+    if (mode === 'signup' && !name.trim()) return setErr({ text: t('your_name') });
+    if (mode === 'signup' && role === 'shop' && !shopName.trim() && !shopByPhone) return setErr({ text: t('shop_name') });
+    setSent(String(1000 + Math.floor(Math.random() * 9000)));
   };
-  const verify = () => {
-    if (otp !== otpSent) { setErr('OTP ✗'); return; }
-    const sh = store.get().shops.find((x) => x.phone === digits);
-    if (sh) go({ role: 'shop', shopId: sh.id, name: sh.owner });
-    else setReg(true);
-  };
-  const register = () => {
-    if (!shopName.trim()) return;
-    const r = addShop({ name: shopName, owner: ownerName, area, phone: digits, source: 'self' });
-    go({ role: 'shop', shopId: r.shop.id, name: r.shop.owner });
+
+  const finish = () => {
+    if (otp !== sent) return setErr({ text: 'OTP ✗' });
+    let u = find();
+    if (!u) {
+      const nu: User = { id: store.nextId('U'), role: role!, name: name.trim(), createdAt: Date.now(), ...(isEmail ? { email: key } : { phone: key }) };
+      if (role === 'shop') {
+        const sh = store.get().shops.find((s) => s.phone === key) || createShop({ name: shopName, owner: name, area, phone: key, source: 'self' });
+        nu.shopId = sh.id;
+        if (!nu.name) nu.name = sh.owner;
+      }
+      store.set((s) => { s.users.push(nu); });
+      u = nu;
+    }
+    const sess: Session = u.role === 'shop' ? { role: 'shop', userId: u.id, shopId: u.shopId!, name: u.name } : { role: u.role as 'rep' | 'owner', userId: u.id, name: u.name };
+    store.set((s) => { s.session = sess; });
   };
 
   return (
     <div className="login">
-      <div className="login-top">
-        <select className="lang-sel" aria-label={t('language')} value={lang} onChange={(e) => store.set((s) => { s.settings.lang = e.target.value as LangKey; })}>
-          {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
-      </div>
+      <AdminSwitch />
       <img src={brand.logo} alt="" className="login-logo" />
       <h1>{brand.name} <span className="native">{brand.nameNative}</span></h1>
       <p className="tag">{t('hero')}</p>
 
       {!role && (
         <>
+          <div className="first-box">
+            <b>{t('choose_lang')}</b>
+            <LangPicker />
+            <b>{t('text_size')}</b>
+            <TextSize />
+          </div>
           <h2>{t('login_title')}</h2>
           <div className="roles">
-            <button onClick={() => { setRole('rep'); setUser('ramesh'); }}><span>🛵</span><b>{t('rep')}</b></button>
-            <button onClick={() => setRole('shop')}><span>🏪</span><b>{t('shopkeeper')}</b></button>
-            <button onClick={() => { setRole('owner'); setUser('owner'); }}><span>👤</span><b>{t('owner')}</b></button>
+            <button onClick={() => reset('rep')}><span>🛵</span><b>{t('rep')}</b></button>
+            <button onClick={() => reset('shop')}><span>🏪</span><b>{t('shopkeeper')}</b></button>
+            <button onClick={() => reset('owner')}><span>👤</span><b>{t('owner')}</b></button>
           </div>
-          <p className="muted small">{t('login_sub')}</p>
         </>
       )}
 
-      {(role === 'rep' || role === 'owner') && (
-        <form className="form" onSubmit={(e) => { e.preventDefault(); if (!user.trim()) return; const name = user.trim()[0].toUpperCase() + user.trim().slice(1); go(role === 'rep' ? { role: 'rep', userId: user.trim().toLowerCase(), name: role === 'rep' && user === 'ramesh' ? brand.repName : name } : { role: 'owner', userId: user.trim().toLowerCase(), name: brand.ownerName }); }}>
-          <label>{t('username')}<input autoFocus value={user} onChange={(e) => setUser(e.target.value)} autoCapitalize="none" /></label>
-          <button className="btn-a ok big">{t('continue')}</button>
-          <button type="button" className="link" onClick={() => setRole(null)}>← </button>
-        </form>
-      )}
-
-      {role === 'shop' && !reg && (
-        <form className="form" onSubmit={(e) => { e.preventDefault(); otpSent ? verify() : sendOtp(); }}>
-          <label>{t('phone')}<input autoFocus inputMode="tel" placeholder="98230 41231" value={phone} onChange={(e) => { setPhone(e.target.value); setOtpSent(null); }} /></label>
-          {otpSent && (
+      {role && (
+        <form className="form" onSubmit={(e) => { e.preventDefault(); sent ? finish() : sendOtp(); }}>
+          <div className="role-head">
+            <button type="button" className="link" onClick={() => reset(null)} aria-label="Back">←</button>
+            <b>{role === 'rep' ? '🛵 ' + t('rep') : role === 'shop' ? '🏪 ' + t('shopkeeper') : '👤 ' + t('owner')}</b>
+          </div>
+          {(
+            <div className="filters">
+              <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => reset(role, 'login')}>{t('login')}</button>
+              <button type="button" className={mode === 'signup' ? 'on' : ''} onClick={() => reset(role, 'signup')}>{t('signup')}</button>
+            </div>
+          )}
+          {mode === 'signup' && <label>{t('your_name')}<input value={name} onChange={(e) => setName(e.target.value)} disabled={!!sent} autoComplete="name" /></label>}
+          <label>
+            {role === 'shop' ? t('phone') : t('phone_or_email')}
+            <input autoFocus value={id} onChange={(e) => { setId(e.target.value); setSent(null); setOtp(''); }} disabled={!!sent} inputMode={role === 'shop' ? 'tel' : 'email'} autoCapitalize="none" placeholder={role === 'shop' ? '98230 41231' : '90000 00001 / name@mail.com'} />
+          </label>
+          {mode === 'signup' && role === 'shop' && (
             <>
-              <label>{t('otp')}<input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus /></label>
-              <div className="note">{t('demo_otp')}: <b>{otpSent}</b> <span className="muted">(SMS in production)</span></div>
+              <label>{t('shop_name')}<input value={shopName} onChange={(e) => setShopName(e.target.value)} disabled={!!sent} /></label>
+              <label>{t('area')}<input value={area} onChange={(e) => setArea(e.target.value)} disabled={!!sent} /></label>
             </>
           )}
-          <button className="btn-a ok big">{otpSent ? t('verify') : t('send_otp')}</button>
-          <p className="muted small">Demo shops: 98230 41231 (Sharma) · 99220 73453 (Gupta)</p>
-          <button type="button" className="link" onClick={() => setRole(null)}>← </button>
+          {sent && (
+            <>
+              <label>{t('otp')}<input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value)} /></label>
+              <div className="note">{t('otp_sent_to')} {isEmail ? key : `+91 ${key}`}: <b>{sent}</b> · <span className="muted">{t('otp_auto')}</span></div>
+            </>
+          )}
+          <button className="btn-a ok big">{sent ? (mode === 'signup' ? t('signup') : t('login')) : t('send_otp')}</button>
+          {err && (
+            <div className="err">
+              {err.text}{' '}
+              {err.switchTo && <button type="button" className="link" onClick={() => { setMode(err.switchTo!); setErr(null); setSent(null); }}>{t(err.switchTo)}</button>}
+            </div>
+          )}
+          {mode === 'login' && (
+            <p className="muted small">
+              Demo: {role === 'rep' ? 'Ramesh 90000 00001 · Suresh 90000 00002' : role === 'shop' ? 'Sharma 98230 41231 · Gupta 99220 73453 · Deshmukh 93730 11457' : 'Agarwal ji 90000 00009'}
+            </p>
+          )}
         </form>
       )}
-      {role === 'shop' && reg && (
-        <form className="form" onSubmit={(e) => { e.preventDefault(); register(); }}>
-          <p><b>{t('new_shop_q')}</b></p>
-          <label>{t('shop_name')}<input autoFocus value={shopName} onChange={(e) => setShopName(e.target.value)} /></label>
-          <label>{t('owner_name')}<input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></label>
-          <label>{t('area')}<input value={area} onChange={(e) => setArea(e.target.value)} /></label>
-          <button className="btn-a ok big">{t('register')}</button>
+    </div>
+  );
+}
+
+/** Admin switch on the first page: one password (kept on the server), sees everything. */
+function AdminSwitch() {
+  const t = useT();
+  const [on, setOn] = useState(false);
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error === 'Wrong password' ? t('wrong_pw') : j.error);
+      store.set((s) => { s.session = { role: 'admin', userId: 'U-ADMIN', name: 'Admin' }; });
+    } catch (e: any) { setErr(e.message || t('wrong_pw')); }
+    setBusy(false);
+  };
+  return (
+    <div className="admin-switch">
+      <label className="sw"><input type="checkbox" role="switch" checked={on} onChange={(e) => setOn(e.target.checked)} /> {t('admin')}</label>
+      {on && (
+        <form onSubmit={(e) => { e.preventDefault(); go(); }}>
+          <input type="password" autoFocus placeholder={t('admin_pw')} value={pw} onChange={(e) => setPw(e.target.value)} aria-label={t('admin_pw')} />
+          <button className="btn-a ok" disabled={busy || !pw}>{busy ? '…' : '→'}</button>
+          {err && <span className="err">{err}</span>}
         </form>
       )}
-      {err && <div className="err">{err}</div>}
-      <a className="demo-link" href="?demo">▶ Demo view (rep + shopkeeper + owner side by side)</a>
     </div>
   );
 }

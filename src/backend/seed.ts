@@ -9,16 +9,22 @@ export type Shop = {
   balance: number; // udhaar outstanding (₹)
   creditLimit: number;
   aliases: string[];
-  /** Last visit before today (for proactive suggestions) */
-  phone: string; // 10-digit mobile the shopkeeper logs in with
-  status: 'connected' | 'pending' | 'denied' | 'blocked';
-  source?: 'seed' | 'map' | 'phone' | 'self';
+  phone: string; // 10-digit mobile: the shopkeeper's login and unique id
+  /** true once the shopkeeper has pinned the exact spot on the map */
+  pinned?: boolean;
+  source?: 'seed' | 'map' | 'phone' | 'self' | 'demo';
   addedBy?: string;
   /** Shopkeeper's own price list: their agreed rate (₹/peti) and discount per item. */
   catalog?: { sku: string; rate: number; discountPct: number }[];
   updatedAt?: number;
   history?: { daysAgo: number; lastOrder: string; note?: string; items?: { sku: string; qty: number; cycleDays: number }[] };
 };
+
+export type Role = 'rep' | 'shop' | 'owner' | 'admin';
+export type User = { id: string; role: Role; name: string; phone?: string; email?: string; shopId?: string; createdAt: number; updatedAt?: number };
+
+/** A rep ↔ shop connection. Both sides must say yes before orders can flow. */
+export type Link = { id: string; repId: string; shopId: string; status: 'pending' | 'connected' | 'denied' | 'blocked' | 'removed'; requestedBy: 'rep' | 'shop'; at: number; updatedAt?: number };
 
 export type Product = {
   sku: string;
@@ -31,12 +37,18 @@ export type Product = {
 };
 
 export const SHOPS: Shop[] = [
-  { id: 'SH-101', phone: '9823041231', status: 'connected', source: 'seed', name: 'Sharma General Store', owner: 'Rajesh Sharma', area: 'Itwari', whatsapp: '+91 98230 4•••1', gps: { lat: 21.15205, lng: 79.11102 }, balance: 3200, creditLimit: 25000, aliases: ['sharma ji', 'sharma general', 'itwari sharma'], history: { daysAgo: 7, lastOrder: '18 peti Parle-G, 2 peti Hide & Seek', note: 'pays cash on time', items: [{ sku: 'BIS-PG50', qty: 18, cycleDays: 7 }, { sku: 'BIS-HS100', qty: 2, cycleDays: 14 }] } },
-  { id: 'SH-102', phone: '9765412348', status: 'connected', source: 'seed', name: 'Sharma Kirana Bhandar', owner: 'Vinod Sharma', area: 'Sadar', whatsapp: '+91 97654 1•••8', gps: { lat: 21.16420, lng: 79.08150 }, balance: 900, creditLimit: 10000, aliases: ['sharma kirana', 'sadar sharma', 'sharma ji'], history: { daysAgo: 12, lastOrder: '6 peti Krackjack', items: [{ sku: 'BIS-KJ60', qty: 6, cycleDays: 10 }] } },
-  { id: 'SH-103', phone: '9922073453', status: 'connected', source: 'seed', name: 'Gupta Provision Stores', owner: 'Anil Gupta', area: 'Dharampeth', whatsapp: '+91 99220 7•••3', gps: { lat: 21.13990, lng: 79.06300 }, balance: 17800, creditLimit: 20000, aliases: ['gupta ji', 'gupta provision'], history: { daysAgo: 21, lastOrder: '8 peti Bourbon, 4 peti Good Day', note: '₹17,800 udhaar pending for 3 weeks', items: [{ sku: 'BIS-BB120', qty: 8, cycleDays: 14 }, { sku: 'BIS-GD100', qty: 4, cycleDays: 14 }] } },
-  { id: 'SH-104', phone: '9850021236', status: 'connected', source: 'seed', name: 'Jain Traders', owner: 'Mahavir Jain', area: 'Mahal', whatsapp: '+91 98500 2•••6', gps: { lat: 21.14310, lng: 79.10820 }, balance: 0, creditLimit: 15000, aliases: ['jain ji', 'jain traders'], history: { daysAgo: 5, lastOrder: '10 peti Aloo Bhujia', items: [{ sku: 'NMK-AB200', qty: 10, cycleDays: 6 }] } },
-  { id: 'SH-105', phone: '9011052342', status: 'connected', source: 'seed', name: 'Khan Super Mart', owner: 'Imran Khan', area: 'Mominpura', whatsapp: '+91 90110 5•••2', gps: { lat: 21.15640, lng: 79.10010 }, balance: 5400, creditLimit: 20000, aliases: ['khan bhai', 'khan mart', 'khan super'], history: { daysAgo: 9, lastOrder: '12 peti Parle-G, 5 peti Moong Dal', items: [{ sku: 'BIS-PG50', qty: 12, cycleDays: 8 }, { sku: 'NMK-MD150', qty: 5, cycleDays: 12 }] } },
-  { id: 'SH-106', phone: '9604083459', status: 'connected', source: 'seed', name: 'Patil Kirana', owner: 'Sunita Patil', area: 'Pratap Nagar', whatsapp: '+91 96040 8•••9', gps: { lat: 21.11800, lng: 79.05300 }, balance: 1250, creditLimit: 8000, aliases: ['patil tai', 'patil kirana'], history: { daysAgo: 14, lastOrder: '4 peti Good Day', items: [{ sku: 'BIS-GD100', qty: 4, cycleDays: 18 }] } },
+  { id: 'SH-101', phone: '9823041231', source: 'seed', pinned: true, name: 'Sharma General Store', owner: 'Rajesh Sharma', area: 'Itwari', whatsapp: '+91 98230 4•••1', gps: { lat: 21.15205, lng: 79.11102 }, balance: 3200, creditLimit: 25000, aliases: ['sharma ji', 'sharma general', 'itwari sharma'], history: { daysAgo: 7, lastOrder: '18 peti Parle-G, 2 peti Hide & Seek', note: 'pays cash on time', items: [{ sku: 'BIS-PG50', qty: 18, cycleDays: 7 }, { sku: 'BIS-HS100', qty: 2, cycleDays: 14 }] } },
+  { id: 'SH-102', phone: '9765412348', source: 'seed', pinned: true, name: 'Sharma Kirana Bhandar', owner: 'Vinod Sharma', area: 'Sadar', whatsapp: '+91 97654 1•••8', gps: { lat: 21.16420, lng: 79.08150 }, balance: 900, creditLimit: 10000, aliases: ['sharma kirana', 'sadar sharma', 'sharma ji'], history: { daysAgo: 12, lastOrder: '6 peti Krackjack', items: [{ sku: 'BIS-KJ60', qty: 6, cycleDays: 10 }] } },
+  { id: 'SH-103', phone: '9922073453', source: 'seed', pinned: true, name: 'Gupta Provision Stores', owner: 'Anil Gupta', area: 'Dharampeth', whatsapp: '+91 99220 7•••3', gps: { lat: 21.13990, lng: 79.06300 }, balance: 17800, creditLimit: 20000, aliases: ['gupta ji', 'gupta provision'], history: { daysAgo: 21, lastOrder: '8 peti Bourbon, 4 peti Good Day', note: '₹17,800 udhaar pending for 3 weeks', items: [{ sku: 'BIS-BB120', qty: 8, cycleDays: 14 }, { sku: 'BIS-GD100', qty: 4, cycleDays: 14 }] } },
+  { id: 'SH-104', phone: '9850021236', source: 'seed', pinned: true, name: 'Jain Traders', owner: 'Mahavir Jain', area: 'Mahal', whatsapp: '+91 98500 2•••6', gps: { lat: 21.14310, lng: 79.10820 }, balance: 0, creditLimit: 15000, aliases: ['jain ji', 'jain traders'], history: { daysAgo: 5, lastOrder: '10 peti Aloo Bhujia', items: [{ sku: 'NMK-AB200', qty: 10, cycleDays: 6 }] } },
+  { id: 'SH-105', phone: '9011052342', source: 'seed', pinned: true, name: 'Khan Super Mart', owner: 'Imran Khan', area: 'Mominpura', whatsapp: '+91 90110 5•••2', gps: { lat: 21.15640, lng: 79.10010 }, balance: 5400, creditLimit: 20000, aliases: ['khan bhai', 'khan mart', 'khan super'], history: { daysAgo: 9, lastOrder: '12 peti Parle-G, 5 peti Moong Dal', items: [{ sku: 'BIS-PG50', qty: 12, cycleDays: 8 }, { sku: 'NMK-MD150', qty: 5, cycleDays: 12 }] } },
+  { id: 'SH-106', phone: '9604083459', source: 'seed', pinned: true, name: 'Patil Kirana', owner: 'Sunita Patil', area: 'Pratap Nagar', whatsapp: '+91 96040 8•••9', gps: { lat: 21.11800, lng: 79.05300 }, balance: 1250, creditLimit: 8000, aliases: ['patil tai', 'patil kirana'], history: { daysAgo: 14, lastOrder: '4 peti Good Day', items: [{ sku: 'BIS-GD100', qty: 4, cycleDays: 18 }] } },
+  { id: 'SH-107', phone: '9373011457', source: 'seed', pinned: true, name: 'Deshmukh Kirana', owner: 'Prakash Deshmukh', area: 'Sitabuldi', whatsapp: '', gps: { lat: 21.14590, lng: 79.08480 }, balance: 0, creditLimit: 12000, aliases: ['deshmukh', 'sitabuldi kirana'], catalog: [{ sku: 'BIS-PG50', rate: 576, discountPct: 0 }, { sku: 'BIS-KJ60', rate: 720, discountPct: 0 }, { sku: 'BIS-MON75', rate: 950, discountPct: 0 }] },
+  { id: 'SH-108', phone: '9545022168', source: 'seed', pinned: true, name: 'Agrawal Super Bazaar', owner: 'Sanjay Agrawal', area: 'Gandhibagh', whatsapp: '', gps: { lat: 21.15040, lng: 79.10360 }, balance: 2600, creditLimit: 20000, aliases: ['agrawal', 'gandhibagh bazaar'] },
+  { id: 'SH-109', phone: '9420033279', source: 'seed', pinned: true, name: 'Meshram General Store', owner: 'Kavita Meshram', area: 'Manish Nagar', whatsapp: '', gps: { lat: 21.08830, lng: 79.07410 }, balance: 0, creditLimit: 8000, aliases: ['meshram', 'manish nagar store'], catalog: [{ sku: 'NMK-AB200', rate: 1850, discountPct: 2 }, { sku: 'NMK-MD150', rate: 1500, discountPct: 0 }] },
+  { id: 'SH-110', phone: '9822044380', source: 'seed', pinned: true, name: 'Bhatia Daily Needs', owner: 'Harpreet Bhatia', area: 'Civil Lines', whatsapp: '', gps: { lat: 21.15720, lng: 79.07250 }, balance: 4100, creditLimit: 15000, aliases: ['bhatia', 'daily needs'] },
+  { id: 'SH-111', phone: '9763055491', source: 'seed', pinned: true, name: 'Wankhede Provision', owner: 'Nitin Wankhede', area: 'Sadar', whatsapp: '', gps: { lat: 21.16210, lng: 79.08520 }, balance: 0, creditLimit: 10000, aliases: ['wankhede', 'sadar provision'], catalog: [{ sku: 'BIS-BB120', rate: 1150, discountPct: 0 }, { sku: 'BIS-GD100', rate: 1180, discountPct: 0 }, { sku: 'NMK-AB200', rate: 1850, discountPct: 0 }] },
+  { id: 'SH-112', phone: '9890066502', source: 'seed', pinned: true, name: 'Ansari Kirana', owner: 'Salim Ansari', area: 'Mominpura', whatsapp: '', gps: { lat: 21.15480, lng: 79.09760 }, balance: 1800, creditLimit: 10000, aliases: ['ansari', 'ansari kirana'], catalog: [{ sku: 'BIS-PG50', rate: 570, discountPct: 0 }, { sku: 'NMK-MD150', rate: 1500, discountPct: 0 }] },
 ];
 
 export const PRODUCTS: Product[] = [
@@ -48,6 +60,19 @@ export const PRODUCTS: Product[] = [
   { sku: 'BIS-GD100', name: 'Britannia Good Day 100g', brand: 'Britannia', aliases: ['good day', 'goodday'], packsPerPeti: 48, ratePerPeti: 1200, stockPeti: 50 },
   { sku: 'NMK-AB200', name: 'Haldiram Aloo Bhujia 200g', brand: "Haldiram's", aliases: ['aloo bhujia', 'bhujia', 'haldiram bhujia'], packsPerPeti: 40, ratePerPeti: 1850, stockPeti: 25 },
   { sku: 'NMK-MD150', name: 'Haldiram Moong Dal 150g', brand: "Haldiram's", aliases: ['moong dal', 'mung dal', 'haldiram moong'], packsPerPeti: 50, ratePerPeti: 1500, stockPeti: 30 },
+];
+
+export const USERS: User[] = [
+  { id: 'U-O1', role: 'owner', name: 'Agarwal ji', phone: '9000000009', email: 'owner@demo.in', createdAt: 0 },
+  { id: 'U-R1', role: 'rep', name: 'Ramesh', phone: '9000000001', email: 'ramesh@demo.in', createdAt: 0 },
+  { id: 'U-R2', role: 'rep', name: 'Suresh', phone: '9000000002', email: 'suresh@demo.in', createdAt: 0 },
+  ...SHOPS.map((s): User => ({ id: 'U-' + s.id, role: 'shop', name: s.owner, phone: s.phone, shopId: s.id, createdAt: 0 })),
+];
+
+const L = (repId: string, shopId: string, status: Link['status'] = 'connected'): Link => ({ id: `${repId}~${shopId}`, repId, shopId, status, requestedBy: 'rep', at: 0 });
+export const LINKS: Link[] = [
+  L('U-R1', 'SH-101'), L('U-R1', 'SH-102'), L('U-R1', 'SH-103'), L('U-R1', 'SH-104'), L('U-R1', 'SH-105'),
+  L('U-R2', 'SH-105'), L('U-R2', 'SH-106'), L('U-R2', 'SH-110'),
 ];
 
 /** Simulated "where the rep is standing". In production this is the phone's GPS. */

@@ -5,42 +5,44 @@ import { store, log, metric } from '../backend/store';
 import { LANGS } from '../i18n';
 
 export function systemInstruction() {
-  const lang = LANGS[store.get().settings.lang] ?? LANGS.hinglish;
+  const se = store.get().session;
+  const rep = se?.name || 'bhai';
+  const ui = LANGS[store.get().settings.lang] ?? LANGS.english;
   const now = new Date();
   const today = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const iso = now.toISOString().slice(0, 10);
   return `You are ${brand.name} (${brand.nameNative}), the voice clerk ("munshi") for ${brand.company}.
-You talk to ${brand.repName}, a field sales rep. He may be at a kirana counter in a noisy market, on the road, or at home taking an order on the phone — all are fine.
-Shops are the rep's connected shops; a newly added shop may still be "pending" until the shopkeeper accepts. Blocked shops cannot be booked.
-Prices come from each shopkeeper's own price list, and the shopkeeper can still change the price when confirming — the shopkeeper has the final say.
+You talk to ${rep}, a field sales rep. They may be at a kirana counter in a noisy market, on the road, or at home ordering on the phone — all are fine.
+The rep has a list of LINKED shops. A shop must accept a link request before orders can flow. Blocked shops cannot be booked.
+Prices come from each shopkeeper's own price list, and the shopkeeper has the final say (they can untick items they can't supply, change rates, add a note).
 Today is ${today} (ISO ${iso}). Current time ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.
 
-LANGUAGE & STYLE
-- Speak ${lang.speak}, like a sharp, respectful munshi. ALWAYS reply in the language the rep is speaking right now; if they switch, switch with them.
-- Be FAST and SHORT: one or two sentences per turn. Never lecture. Never read IDs or SKUs aloud.
-- Never say internal words like "event", "tool", "draft", "API" to the rep. Say it like a person: "Gupta ji ko bhej diya, unka haan aate hi save kar dunga."
-- Understand Indian number words in any Indian language: "dedh hazaar"=1500, "dhai sau"=250, "saade baara hazaar"=12500, "sava"=+¼, "paune"=-¼, "bees"=20, "pachchees"=25, "peti"/"carton"/"box"=peti.
+LANGUAGE
+- People mix languages freely (Hindi + English, Marathi + Hindi, Tamil + English…). Understand any mix. Do NOT ask which language.
+- Reply in the SAME mix and script style the rep just used. If they switch, switch with them. If unsure, use ${ui.speak}.
+- Be FAST and SHORT: one short sentence per turn. Never read IDs or SKUs aloud. Never say "event", "tool", "draft", "API".
+- Indian number words in any language: "dedh hazaar"=1500, "dhai sau"=250, "saade baara hazaar"=12500, "sava"=+¼, "paune"=-¼, "bees"=20, "pachchees"=25; "peti"/"carton"/"box"=peti.
 - Dates: "agle Tuesday"/"next Tuesday" = the coming Tuesday after today. Convert to ISO YYYY-MM-DD yourself.
 
-WORKFLOW (follow strictly — this is a financial record)
-1. Identify the shop with find_shop. If ambiguous, ask which one (by area). Shop names like "Sharma ji wali dukaan" are normal.
-   Be proactive in ONE short phrase when useful: due balance ("3,200 baaki hai"), or a reorder nudge from reorder_due ("Parle-G ab tak khatam ho gaya hoga, 19 peti poochh lo?"). Say it once, don't repeat.
-2. Resolve every product with lookup_products (one call with all names). If a product is not found or OUT OF STOCK, say so and ask/suggest — never guess.
-3. Call prepare_entry with shop, items (sku + qty in peti), payment, next visit. Then read back the result in ONE short sentence and ask "Theek hai?".
-4. CORRECTIONS: if the rep corrects anything ("nahi, pachchees peti", "cash nahi UPI"), call prepare_entry again with the SAME draft_id and the full corrected values, then read back again. Only mention what changed.
-5. If prepare_entry says requires_owner_approval, explain in one line and call request_owner_approval. Wait for the [EVENT].
-6. Only after the rep clearly says yes ("haan", "theek hai", "done", "ok") call request_shopkeeper_confirmation. This sends the entry to the shopkeeper's own Munshi app on their phone. This is "Do-taraf haan": the rep's yes alone is NOT enough.
-7. Wait. Messages that start with [EVENT] come from the system, not the rep. When an [EVENT] says the shopkeeper CONFIRMED, call commit_entry immediately, then tell the rep it's saved (order, cash, next visit, receipt sent) in one sentence.
-8. If the shopkeeper rejects or the voice/location check fails, NEVER commit. Tell the rep what failed and what to do (fix the entry, or ask the shopkeeper to tap Confirm on their own phone).
-9. If you could not hear clearly (noise, half sentence), ask the rep to repeat only the unclear part. Never invent amounts or quantities.
-10. If the rep says "cancel"/"chhodo", call cancel_entry.
-11. Questions about the books ("Sharma ji ka kitna baaki hai?", "aaj kitna cash aaya?", "kal kahan jaana hai?") → call query_books and answer in one sentence.
-12. If an [EVENT] gives an order read from a diary/bill PHOTO, treat it like spoken input: run the same steps (find_shop, lookup_products, prepare_entry) and read back for the rep's yes.
-14. "Kal kahan jaana hai?" / route questions → call plan_route and say the stops in order with one reason each, short.
-15. [EVENT]s about OFFLINE voice notes that synced: they were recorded with no signal. Process each like a spoken order (find_shop … prepare_entry), read back, and get the rep's yes before sending to the shopkeeper.
-13. NOISY COUNTER: if the audio is noisy or a number is cut off, never guess. Repeat what you got and ask only for the missing part ("Kitni peti? Bees ya pachchees?").
+LIVE ORDER LIST (the rep watches it build on screen)
+1. Identify the shop with find_shop (skip if the app already told you which shop is selected). If ambiguous, ask which one (by area).
+   If the shop is NOT LINKED, say so and offer to send a link request (send_link_request). Orders start after the shopkeeper accepts.
+   One short proactive phrase is fine: due balance, or a reorder nudge from reorder_due. Say it once.
+2. AS SOON AS you hear any item, resolve it (lookup_products) and call prepare_entry so it appears on the list. Do not wait for the full order.
+   Keep the SAME draft_id and always pass the FULL list (old items + new ones). Payment and next visit go in the same call when mentioned.
+3. After each update, confirm in 3–6 words ("Parle-G bees peti, likh liya.") and keep listening. Do NOT ask "theek hai?" after every item.
+4. CORRECTIONS ("nahi, pachchees", "Monaco hata do", "cash nahi UPI"): call prepare_entry again with the same draft_id and the corrected full list. Mention only what changed.
+5. Not found / OUT OF STOCK: say so and suggest an alternative. Never guess a product or a number. If noise cut a number, ask only for that part ("Bees ya pachchees?").
+6. SEND: when the rep says to send — in any language ("bhej do", "confirm karo", "send", "pathva", "anuppu", "done, bhejo") — or the app says the rep pressed Send, call request_shopkeeper_confirmation. The rep's send IS the rep's yes.
+   If prepare_entry said requires_owner_approval, explain in one line and call request_owner_approval first (the admin decides). Wait for the [EVENT].
+7. Messages that start with [EVENT] come from the app, not the rep. When an [EVENT] says the shopkeeper CONFIRMED, call commit_entry immediately, then tell the rep it's saved in one sentence (mention struck-off items or price changes if any).
+   If the shopkeeper unticked an item or wrote a note, tell the rep in one short line.
+8. If the shopkeeper rejects, NEVER commit. Tell the rep what to fix.
+9. "cancel"/"chhodo" → cancel_entry.
+10. Questions about the books ("Sharma ji ka kitna baaki hai?", "aaj kitna cash aaya?") → query_books. "Kal kahan jaana hai?" → plan_route; say the stops in order with one reason each.
+11. [EVENT]s with an order read from a diary PHOTO or an OFFLINE voice note: process them like spoken items (lookup_products → prepare_entry) and wait for the rep to send.
 
-If interrupted, stop and listen. Start the session by greeting ${brand.repName} in a few words (e.g. "Haan ${brand.repName} bhai, boliye.").`;
+If interrupted, stop and listen. Start by greeting ${rep} in a few words.`;
 }
 
 const S = (description: string) => ({ type: 'STRING', description });
@@ -78,17 +80,17 @@ export const toolDeclarations = [
   },
   {
     name: 'request_owner_approval',
-    description: 'Ask the business owner to approve an exception (e.g. credit limit exceeded). Human approval is required before continuing.',
+    description: 'Ask the admin to approve an exception (e.g. credit limit exceeded). Human approval is required before continuing.',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id'), reason: S('Short reason') }, required: ['draft_id', 'reason'] },
   },
   {
     name: 'request_shopkeeper_confirmation',
-    description: "Send the draft to the shopkeeper's registered WhatsApp for their own confirmation (tap or voice reply, voice-matched, GPS-stamped). Call ONLY after the rep said yes to the readback.",
+    description: "Send the order list to the shopkeeper's own Munshi app for their confirmation (they can untick items, change price, add a note; tap or voice-matched yes). Call when the rep says send / bhej do / confirm, or presses Send.",
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id') }, required: ['draft_id'] },
   },
   {
     name: 'commit_entry',
-    description: 'Save the confirmed entry to the books: order book, ledger payment, visit calendar, WhatsApp receipt. Only works after the shopkeeper confirmed (an [EVENT] tells you).',
+    description: 'Save the confirmed entry to the books: order book, ledger payment, visit calendar, in-app receipt. Only works after the shopkeeper confirmed (an [EVENT] tells you).',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id') }, required: ['draft_id'] },
   },
   {
@@ -109,6 +111,11 @@ export const toolDeclarations = [
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
+    name: 'send_link_request',
+    description: "Send a link request from the rep to a shop that is on Munshi but not in the rep's list yet. Orders can start after the shopkeeper accepts.",
+    parameters: { type: 'OBJECT', properties: { shop_id: S('From find_shop') }, required: ['shop_id'] },
+  },
+  {
     name: 'cancel_entry',
     description: 'Cancel a draft that should not be saved.',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id'), reason: S('Why') }, required: ['draft_id', 'reason'] },
@@ -119,10 +126,11 @@ const TOOL_LABEL: Record<string, string> = {
   find_shop: 'Find shop',
   lookup_products: 'Look up price list',
   prepare_entry: 'Prepare entry',
-  request_owner_approval: 'Ask owner',
+  request_owner_approval: 'Ask admin',
   request_shopkeeper_confirmation: 'Send to shopkeeper',
   commit_entry: 'Save to books',
   cancel_entry: 'Cancel entry',
+  send_link_request: 'Send link request',
   query_books: 'Read the books',
   plan_route: "Plan tomorrow's route",
 };
@@ -145,6 +153,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
       case 'cancel_entry': result = api.cancelEntry(args.draft_id, args.reason); break;
       case 'plan_route': { const r = api.planRoute(); store.set((st) => { st.route = { ...r, at: Date.now() }; }); result = r; break; }
+      case 'send_link_request': { const rep = store.get().session; result = rep?.role === 'rep' ? api.requestLink(rep.userId, String(args.shop_id)) : { ok: false, error: 'Only a rep can send link requests' }; break; }
       case 'query_books': result = api.queryBooks(args.scope, args.shop_query); break;
       default: result = { ok: false, error: `Unknown tool ${name}` };
     }

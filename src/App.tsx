@@ -41,8 +41,9 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => { document.documentElement.classList.toggle('big', settings.bigText); }, [settings.bigText]);
-  useEffect(() => { document.documentElement.lang = settings.lang === 'english' || settings.lang === 'hinglish' ? 'en-IN' : 'hi-IN'; }, [settings.lang]);
+  // Text size slider: scales the whole app.
+  useEffect(() => { document.documentElement.style.setProperty("--ts", String(settings.textScale)); }, [settings.textScale]);
+  useEffect(() => { document.documentElement.lang = settings.lang === 'english' ? 'en-IN' : 'hi-IN'; }, [settings.lang]);
 
   if (demo) return <DemoStage />;
   if (!session) return <div className="m-wrap"><Login /></div>;
@@ -51,6 +52,7 @@ export default function App() {
       {session.role === 'rep' && <RepApp />}
       {session.role === 'shop' && <ShopkeeperApp shopId={session.shopId} />}
       {session.role === 'owner' && <OwnerApp />}
+      {session.role === 'admin' && <OwnerApp admin />}
     </div>
   );
 }
@@ -63,6 +65,8 @@ function DemoStage() {
   const [shopPick, setShopPick] = useState<string>('');
   const shopId = shopPick || lastSent || 'SH-101';
   const [mobile, setMobile] = useState<'rep' | 'shop' | 'owner'>('rep');
+  // The demo view plays the rep Ramesh on the left phone.
+  useEffect(() => { if (store.get().session?.role !== 'rep') store.set((s) => { s.session = { role: 'rep', userId: 'U-R1', name: 'Ramesh' }; }); }, []);
   const status = useStore((s) => s.live.status);
   return (
     <div className="app demo">
@@ -108,8 +112,8 @@ function DemoStage() {
           <div className="phone"><div className="phone-notch" /><ShopkeeperApp shopId={shopId} /></div>
         </section>
         <section className="col col-console">
-          <div className="col-label"><span>3</span> Owner dashboard</div>
-          <div className="owner-pane"><OwnerApp /></div>
+          <div className="col-label"><span>3</span> Owner / admin view</div>
+          <div className="owner-pane"><OwnerApp admin /></div>
         </section>
       </main>
     </div>

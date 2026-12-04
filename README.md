@@ -20,16 +20,16 @@ A distributor's sales rep visits ~25 kirana shops a day. Orders go into a pocket
 
 ## The idea
 
-**One app, three people.** The **rep** logs in with a username, the **shopkeeper** with their mobile number (OTP), the **owner** with theirs. Each sees only their own screens.
+**One app, three people.** The **sales rep**, the **dukaandaar** (shopkeeper) and the **malik** (owner) each sign up and log in with their mobile number or email + OTP. Each sees only their own data. A separate **Admin** switch (one password, kept on the server) sees everything.
 
 The rep — at the counter, on the road or at home — just **talks**:
 
 > “Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”
 
-Munshi understands the Hinglish, finds the shop, prices it from **the shopkeeper's own price list**, reads it back, takes corrections mid-sentence — and then asks for the **Do-taraf haan** (two-sided yes):
+Munshi understands any mix of languages, finds the shop, and **writes a ticked order list on screen while the rep is still talking**, priced from **the shopkeeper's own price list**. The rep can also pick items and tap *Add*, change quantities, or untick. Then the **Do-taraf haan** (two-sided yes):
 
-1. the **rep** says *haan* to the read-back, **and**
-2. the **shopkeeper** confirms in **their own Munshi app** — a tap, or a voice *haan* matched to a one-time voice sample — and **has the final say on price** (they can change a rate or give a discount before confirming).
+1. the **rep** says *“bhej do”* (or *send*, *confirm*, in any language) or taps **Send**, **and**
+2. the **shopkeeper** gets the ticked list live in **their own Munshi app**, **unticks what they can't supply** (the rep sees it struck off at once), can add a typed or **voice note**, change a rate or give a discount, and then confirms — a tap, or a voice *haan* matched to a one-time voice sample. The shopkeeper has the final say.
 
 Only then are the order, payment, next visit and receipt written to the books — on every phone at once.
 
@@ -38,26 +38,30 @@ Only then are the order, payment, next visit and receipt written to the books �
 ## Features
 
 ### 👥 One app, role-based
-- **Rep**: username login · Munshi voice screen · Shops · Orders · Me.
-- **Shopkeeper**: mobile number + OTP (demo OTP shown on screen) · Inbox · Khata · My items · Me. New shops can **self-register**.
-- **Owner**: live agent console, approvals, books, route, 8 PM summary, voice lab.
+- **First page**: pick your language, set the **text size slider**, then *Sales rep · Dukaandaar · Malik*. **Sign up / Log in** with mobile number or email + OTP (in the prototype the OTP is shown on screen and filled in automatically, so it never blocks anyone).
+- **Sales rep**: Munshi voice screen with the live order list · Shops (my shops + find shops) · Orders · Me.
+- **Dukaandaar**: Inbox (link requests, live order being written, orders to confirm) · Khata · My items · My shop (pin location on the map, voice setup).
+- **Malik (owner)**: team sales (who sold what, how much), credit approvals, books.
+- **Admin** (switch on the first page, password from the server env `ADMIN_PASSWORD`): everything above plus the live agent console, latency, all accounts / shops / links, voice lab.
 - **Installable PWA** — “Add to Home screen”, opens full-screen like a native app, even with no signal. No Play Store needed.
 - **Live sync between phones** with Firebase Firestore (free plan): the shopkeeper's confirm on their phone reaches Munshi on the rep's phone in about a second.
 
-### 🏪 Shops & connections
-- Rep's shop list with **search, dues, last order and a reorder tip** on every card; tap **Order by voice** to talk about that shop.
-- **Add a shop** by searching the map (OpenStreetMap, free) or by the **shopkeeper's phone number**.
-- First time, the shopkeeper gets a request: **Accept · Deny · Block**. Blocked shops can't be booked; Munshi tells the rep.
+### 🏪 Shops & links
+- The dukaandaar **pins their shop on the map** (tap the map or *Use my location*). Their phone number is their unique id.
+- **Find shops** on a free map (OpenStreetMap): search an **area**, a shop **name**, or an **item** you want to sell; or tap **Near me**. Linked shops are green, requests orange.
+- **Link request** → the dukaandaar taps **Accept · Deny · Block**. Orders flow only after both sides said yes. The rep can **remove** a shop from their list.
+- Shop not on Munshi yet? **Invite by number**. 12 sample shops around Nagpur come pre-loaded; Admin can drop sample shops around any location.
 
 ### 🎙️ Conversation
 - **Real-time voice** with Gemini Live native audio — sub-second replies, natural voice, **barge-in** (talk over Munshi and it stops).
 - **Corrections** mid-flow — *“nahi nahi, bees nahi pachchees peti”* updates the same entry and highlights what changed.
 - **Order from anywhere** — no need to stand at the counter.
-- **8 languages**: Hinglish, हिन्दी, मराठी, English, தமிழ், বাংলা, ગુજરાતી, తెలుగు. **Auto-detected** from what you say — Munshi answers in it and the **whole app switches** (labels for extra languages are translated once by Gemini and cached).
+- **Speak any mix** (Hindi + English, Marathi + Hindi, Tamil + English…): Munshi understands it and answers in the same mix. The app itself shows in the language picked on the first page: English, हिन्दी, मराठी, தமிழ், বাংলা, ગુજરાતી, తెలుగు (extra languages translated once by Gemini and cached).
+- **Live order list**: items appear ticked as you say them; untick, +/−, or pick from the price list and tap *Add*.
 - **Type or photograph** a diary page / bill instead of speaking (Gemini Vision).
 
-### 🤖 Agentic workflow (9 tools, real function calling)
-`find_shop` → `lookup_products` → `prepare_entry` → `request_owner_approval` → `request_shopkeeper_confirmation` → `commit_entry` (+ `query_books`, `plan_route`, `cancel_entry`)
+### 🤖 Agentic workflow (10 tools, real function calling)
+`find_shop` → `lookup_products` → `prepare_entry` (again and again as the list grows) → `request_owner_approval` → `request_shopkeeper_confirmation` → `commit_entry` (+ `send_link_request`, `query_books`, `plan_route`, `cancel_entry`)
 - **Shopkeeper's price list** (rate + discount per item) is used automatically; the shopkeeper can still change it when confirming, and Munshi tells the rep the final total.
 - **Reorder nudges** from order history — *“Parle-G 7 din pehle 18 peti li thi (~2.6/din), ab tak khatam ho gaya hoga. 19 peti suggest karo.”*
 - **Tomorrow's route**: *“Kal kahan jaana hai?”* → nearest-first plan from the godown (booked visits, udhaar, reorders, pending confirmations) with a mini map and a Gemini briefing.
@@ -67,7 +71,7 @@ Only then are the order, payment, next visit and receipt written to the books �
 ### 🛡️ Trust & human approval
 - **Do-taraf haan**: the backend **blocks** `commit_entry` until the shopkeeper's yes is verified.
 - **On-device voice match** + time and location stamp on every yes.
-- **Owner approval** when an order would cross a shop's credit limit.
+- **Malik's approval** when an order would cross a shop's credit limit.
 - **Dispute proof**: play back the shopkeeper's own recorded *haan*.
 
 ### 📒 Shopkeeper's khata
@@ -81,11 +85,12 @@ Only then are the order, payment, next visit and receipt written to the books �
 - **Offline mode** — no signal? Entries are saved on the phone as voice notes and **auto-synced** when the signal returns.
 - **Auto-retry** of confirmations when the shopkeeper's phone comes back online.
 
-### 📊 Owner dashboard
-- **Live agent console** (every tool call, args, result, ms), **latency** (voice→voice p50/p90, tools, delivery, shopkeeper turnaround), **books**, **approvals**, **route**, **8 PM spoken summary**.
+### 📊 Malik & Admin
+- **Team sales** (per rep: shops, orders, sales, cash, waiting) and *who sold what*.
+- Admin only: **live agent console** (every tool call, args, result, ms), **latency** (voice→voice p50/p90, tools, delivery, shopkeeper turnaround), **books**, **approvals**, **route**, **8 PM spoken summary**.
 
 ### ♿ Easy & accessible
-- Big mic button, bottom navigation, **A+** big text, **Space** toggles the mic, screen-reader labels and live regions, visible focus, respects *reduced motion*.
+- Big mic button, bottom navigation, **text size slider** on the first page, **Space** toggles the mic, screen-reader labels and live regions, visible focus, respects *reduced motion*.
 
 ---
 
@@ -204,23 +209,21 @@ Use Chrome, allow the microphone, and wear earphones for the cleanest barge-in.
 
 1. **vercel.com** → *Sign up with GitHub*.
 2. *Add New → Project* → import this repo.
-3. **Environment Variables** → `GEMINI_API_KEY` = your key, and `VITE_FIREBASE_CONFIG` = your Firebase web config as one line of JSON (for sync between phones). Optional: `DEMO_PASSCODE` to keep strangers off your free quota.
+3. **Environment Variables** → `GEMINI_API_KEY` = your key, and `VITE_FIREBASE_CONFIG` = your Firebase web config as one line of JSON (for sync between phones). `ADMIN_PASSWORD` = your own admin password. Optional: `DEMO_PASSCODE` to keep strangers off your free quota.
 4. **Deploy**.
 
 The key lives only in Vercel's settings. `.env.local` is git-ignored.
 
 ## Demo script (2 minutes)
 
-Open `/?demo` for the side-by-side view (rep phone · shopkeeper phone · owner dashboard), or use two real phones.
+Open `/?demo` for the side-by-side view (rep phone · shopkeeper phone · admin view), or use two real phones.
 
-1. **Shopkeeper** (98230 41231) → Inbox → *Record voice sample* (one time). Show **My items** with their own rate.
-2. **Rep** → Munshi → *“Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”*
-3. Interrupt the read-back → *“Nahi nahi, pachchees peti.”* → *“Haan, theek hai.”*
-4. **Shopkeeper** → order arrives → change the rate / give 2% → *Confirm* (or say *haan*) → Munshi tells the rep the final total and saves four things.
-5. **Khata** → filters, receipt, UPI QR.
-6. Rep → Shops → **Add shop** by phone → new shopkeeper sees **Accept / Deny / Block**.
-7. Speak in Hindi or Marathi → the whole app switches language.
-8. *“Kal kahan jaana hai?”* → route. Owner → summary, Latency, Voice lab.
+1. First page: pick a language, slide the text size. **Rep** Ramesh logs in (90000 00001, OTP fills itself).
+2. **Shops → Find shops** → search *Sitabuldi* → Deshmukh Kirana → **Send link request**. **Dukaandaar** (93730 11457) → **Accept**.
+3. Rep → Munshi: *“Deshmukh ji ka order: bees peti Parle-G… aur teen peti Krackjack”* → the list fills while talking. Interrupt: *“nahi, pachchees”*. Pick one more item by hand → **Add**.
+4. *“Bhej do.”* → the dukaandaar sees the ticked list, **unticks Krackjack**, says a **voice note** *“Krackjack kal aayega”* → the rep sees it struck off and the note.
+5. Dukaandaar **Confirm** (or voice *haan*) → saved to the books, receipt + UPI QR in the khata.
+6. **Malik** (90000 00009) → team sales: who sold what. **Admin** switch → agent console, latency, people & shops.
 
 ## Voice lab — honest numbers
 

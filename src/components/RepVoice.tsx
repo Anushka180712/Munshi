@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store } from '../backend/store';
-import { LOCATIONS } from '../backend/seed';
 import { live } from '../lib/live';
-import { Icon, HaanSteps, DraftLines, STATUS_LABEL } from './ui';
+import { Icon } from './ui';
+import { OrderList } from './OrderList';
 
 import { LANGS } from '../i18n';
 import { useT } from '../strings';
 import { log, metric } from '../backend/store';
 import { bytesToBase64 } from '../lib/audio';
 import { recordOfflineNote } from '../lib/offline';
-import { reorderSuggestions, distanceM } from '../backend/api';
+import { reorderSuggestions } from '../backend/api';
 
 /** Shrink a camera photo to ≤1280 px JPEG so upload + Gemini stay fast on 3G. */
 async function shrinkImage(file: File): Promise<string> {
@@ -31,24 +31,19 @@ export function RepVoice() {
   const status = useStore((s) => s.live.status);
   const speaking = useStore((s) => s.live.speaking);
   const transcript = useStore((s) => s.transcript);
-  const draft = useStore((s) => s.drafts.find((d) => d.id === s.activeDraftId));
-  const loc = useStore((s) => s.settings.location);
   const langKey = useStore((s) => s.settings.lang);
   const noisy = useStore((s) => s.settings.counterNoise);
-  const L = LANGS[langKey] ?? LANGS.hinglish;
+  const L = LANGS[langKey] ?? LANGS.english;
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const offline = useStore((s) => s.settings.network === 'offline');
   const queue = useStore((s) => s.offlineQueue);
-  const shops = useStore((s) => s.shops);
   const orders = useStore((s) => s.orders.length);
   const [offRec, setOffRec] = useState<AbortController | null>(null);
-  const here = LOCATIONS[loc];
-  const atShop = focus ?? shops.find((sh) => distanceM(here, sh.gps) < 150 && sh.status === 'connected');
+  const atShop = focus;
   const tips = atShop ? reorderSuggestions(atShop.id) : [];
   void orders;
   const pendingNotes = queue.filter((q) => q.status !== 'sent').length;
-  const shopName = useStore((s) => s.shops.find((x) => x.id === draft?.shopId)?.name);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [level, setLevel] = useState(0);
@@ -141,7 +136,6 @@ export function RepVoice() {
         <div className="tip-card"><b>💡 {atShop!.name} · Munshi tip</b>{tips.slice(0, 2).map((t) => <div key={t.sku}>{t.text}</div>)}</div>
       )}
       {noisy && status === 'live' && <div className="noise-chip" role="status">🔊 Demo: market noise mixed into the mic</div>}
-      {focus && <div className="focus-chip">🏪 {focus.name}{focus.status === 'pending' ? ` · ${t('pending')}` : ''} <button className="link" onClick={() => store.set((s) => { s.focusShopId = undefined; })} aria-label="Clear shop">✕</button></div>}
       <div className="chat" ref={scroller} role="log" aria-live="polite" aria-label="Conversation with Munshi">
         {transcript.length === 0 && (
           <div className="empty-chat">
@@ -162,23 +156,7 @@ export function RepVoice() {
         )}
       </div>
 
-      {draft && draft.status !== 'cancelled' && (
-        <div className={`draft-card status-${draft.status}`}>
-          <div className="draft-head">
-            <div>
-              <div className="draft-shop">{shopName}</div>
-              <div className="draft-meta">
-                {draft.id} · v{draft.version} · {STATUS_LABEL[draft.status]}
-              </div>
-            </div>
-            {draft.version > 1 && draft.changes.length > 0 && <span className="corrected">Corrected</span>}
-          </div>
-          {draft.changes.length > 0 && <div className="draft-changes">{draft.changes.join(' · ')}</div>}
-          <DraftLines d={draft} compact />
-          {draft.notes.length > 0 && <div className="draft-notes"><Icon name="alert" size={13} /> {draft.notes.join(' · ')}</div>}
-          <HaanSteps d={draft} />
-        </div>
-      )}
+      <OrderList />
 
       <div className="dock">
         <button id="mic-orb" className={`orb ${orbState}`} onClick={toggle} aria-pressed={status === 'live'} aria-label={status === 'live' ? 'Stop talking to Munshi' : 'Start talking to Munshi'} style={{ ['--lvl' as any]: level }}>

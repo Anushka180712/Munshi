@@ -1,159 +1,193 @@
-// Rep's non-voice screens: shop list (with add-shop by map or phone) and orders.
+// Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useMemo, useState } from 'react';
-import { brand } from '../../brand.config';
 import { useStore, store, inr } from '../backend/store';
-import { addShop, reorderSuggestions } from '../backend/api';
+import { createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
+import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
 
-type Place = { name: string; area: string; lat: number; lng: number; display: string };
-
-/** Free place search on OpenStreetMap (no key, no card). Biased to the rep's city. */
-async function searchMap(q: string): Promise<Place[]> {
-  const u = new URL('https://nominatim.openstreetmap.org/search');
-  u.search = new URLSearchParams({ q: `${q}, Nagpur`, format: 'jsonv2', countrycodes: 'in', limit: '6', addressdetails: '1' }).toString();
-  const r = await fetch(u, { headers: { 'Accept-Language': 'en' } });
-  const j = (await r.json()) as any[];
-  return j.map((x) => ({
-    name: x.name || x.display_name.split(',')[0],
-    area: x.address?.suburb || x.address?.neighbourhood || x.address?.city_district || x.address?.city || '',
-    lat: +x.lat,
-    lng: +x.lon,
-    display: x.display_name,
-  }));
-}
+const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' ? s.userId : ''; };
 
 export function RepShops({ onOrder }: { onOrder: () => void }) {
   const t = useT();
-  const shops = useStore((s) => s.shops);
-  const [q, setQ] = useState('');
-  const [adding, setAdding] = useState(false);
-  const list = useMemo(
-    () => shops.filter((s) => s.status !== 'denied').filter((s) => !q || `${s.name} ${s.owner} ${s.area} ${s.phone}`.toLowerCase().includes(q.toLowerCase())),
-    [shops, q]
-  );
-  const order = (id: string) => {
-    store.set((s) => { s.focusShopId = id; });
-    const sh = store.get().shops.find((x) => x.id === id)!;
-    if (store.get().live.status === 'live') live.sendText(`[EVENT] The rep selected "${sh.name}" (shop_id ${sh.id}) in the app. Ask what to book.`, true);
-    onOrder();
-  };
+  const [tab, setTab] = useState<'mine' | 'find'>('mine');
   return (
     <div className="screen pad">
-      <div className="search-row">
-        <input className="search" placeholder={t('search_shops')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_shops')} />
-        <button className="btn-a ok" onClick={() => setAdding(true)}><Icon name="spark" size={15} /> {t('add_shop')}</button>
+      <div className="filters big-tabs">
+        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>{t('my_shops')}</button>
+        <button className={tab === 'find' ? 'on' : ''} onClick={() => setTab('find')}>🔎 {t('find_shops')}</button>
       </div>
-      <ul className="shop-list">
-        {list.map((sh) => {
-          const tips = sh.status === 'connected' ? reorderSuggestions(sh.id) : [];
-          return (
-            <li key={sh.id} className={`shop-card st-${sh.status}`}>
-              <div className="sc-top">
-                <div>
-                  <b>{sh.name}</b>
-                  <span>{sh.owner} · {sh.area}</span>
-                </div>
-                <span className={`chip-l ${sh.status}`}>{t(sh.status)}</span>
-              </div>
-              <div className="sc-mid">
-                <span>{t('due')} <b className={sh.balance / sh.creditLimit > 0.8 ? 'hot' : ''}>{inr(sh.balance)}</b></span>
-                {sh.history?.lastOrder && <span>{t('last_order')}: {sh.history.lastOrder}</span>}
-              </div>
-              {tips[0] && <div className="sc-tip">💡 {tips[0].text}</div>}
-              {sh.status !== 'blocked' && (
-                <button className="btn-a" onClick={() => order(sh.id)}><Icon name="mic" size={15} /> {t('order_here')}</button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {adding && <AddShop onClose={() => setAdding(false)} />}
+      {tab === 'mine' ? <MyShops onOrder={onOrder} onFind={() => setTab('find')} /> : <FindShops />}
     </div>
   );
 }
 
-function AddShop({ onClose }: { onClose: () => void }) {
+function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void }) {
   const t = useT();
-  const [mode, setMode] = useState<'map' | 'phone'>('map');
+  const rep = repIdOf();
+  const links = useStore((s) => s.links.filter((l) => l.repId === rep && (l.status === 'connected' || l.status === 'pending')));
+  const shops = useStore((s) => s.shops);
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<Place[] | null>(null);
-  const [pick, setPick] = useState<Place | null>(null);
-  const [phone, setPhone] = useState('');
-  const [name, setName] = useState('');
-  const [owner, setOwner] = useState('');
+  const list = links
+    .map((l) => ({ l, sh: shops.find((x) => x.id === l.shopId)! }))
+    .filter((x) => x.sh && (!q || `${x.sh.name} ${x.sh.owner} ${x.sh.area} ${x.sh.phone}`.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (a.l.status === b.l.status ? a.sh.name.localeCompare(b.sh.name) : a.l.status === 'connected' ? -1 : 1));
+  const order = (sh: Shop) => {
+    store.set((s) => { s.focusShopId = sh.id; if (s.drafts.find((d) => d.id === s.activeDraftId)?.shopId !== sh.id) s.activeDraftId = undefined; });
+    live.appEvent(`The rep selected "${sh.name}" (shop_id ${sh.id}) in the app. Ask what to write.`);
+    onOrder();
+  };
+  return (
+    <>
+      <input className="search" placeholder={t('search_shops')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_shops')} />
+      {!list.length && <div className="empty-card">{t('no_shops_here')} <button className="link" onClick={onFind}>{t('find_shops')} →</button></div>}
+      <ul className="shop-list">
+        {list.map(({ l, sh }) => {
+          const tips = l.status === 'connected' ? reorderSuggestions(sh.id) : [];
+          return (
+            <li key={sh.id} className={`shop-card st-${l.status}`}>
+              <div className="sc-top">
+                <div><b>{sh.name}</b><span>{sh.owner} · {sh.area}</span></div>
+                <span className={`chip-l ${l.status}`}>{l.status === 'connected' ? t('linked') : t('request_sent')}</span>
+              </div>
+              {l.status === 'connected' && (
+                <div className="sc-mid">
+                  <span>{t('due')} <b className={sh.balance / sh.creditLimit > 0.8 ? 'hot' : ''}>{inr(sh.balance)}</b></span>
+                  {sh.history?.lastOrder && <span>{t('last_order')}: {sh.history.lastOrder}</span>}
+                </div>
+              )}
+              {tips[0] && <div className="sc-tip">💡 {tips[0].text}</div>}
+              <div className="row-btns">
+                {l.status === 'connected' && <button className="btn-a ok" onClick={() => order(sh)}><Icon name="mic" size={15} /> {t('order_here')}</button>}
+                <a className="btn-a" href={gmapsLink(sh.gps)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> {t('open_gmaps')}</a>
+                <button className="btn-a ghost-btn" onClick={() => removeLink(l.id)} aria-label={`${t('remove')} ${sh.name}`}>✕ {t('remove')}</button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function FindShops() {
+  const t = useT();
+  const rep = repIdOf();
+  const shops = useStore((s) => s.shops);
+  const links = useStore((s) => s.links);
+  const products = useStore((s) => s.products);
+  const [mode, setMode] = useState<'area' | 'name' | 'item'>('area');
+  const [q, setQ] = useState('');
+  const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => ({ ...here() }));
+  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const session = useStore((s) => s.session);
+  const [sel, setSel] = useState<string | null>(null);
+  const [invite, setInvite] = useState(false);
+
+  const statusOf = (id: string) => links.find((l) => l.repId === rep && l.shopId === id)?.status;
+  const sku = mode === 'item' && q.trim() ? products.find((p) => `${p.name} ${p.aliases.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))?.sku : undefined;
+
+  const results = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return shops
+      .map((sh) => ({ sh, km: distanceM(center, sh.gps) / 1000, st: statusOf(sh.id) }))
+      .filter(({ sh, km }) =>
+        mode === 'name' ? !qq || `${sh.name} ${sh.owner}`.toLowerCase().includes(qq)
+        : mode === 'item' ? (!qq || (!!sku && shopSells(sh, sku))) && km < 15
+        : km < 4 || (!!qq && sh.area.toLowerCase().includes(qq))
+      )
+      .sort((a, b) => a.km - b.km)
+      .slice(0, 40);
+  }, [shops, links, center, mode, q, sku]);
 
   const search = async () => {
-    if (!q.trim()) return;
-    setBusy(true); setMsg('');
-    try { setResults(await searchMap(q)); } catch { setMsg('Map search failed — try the phone number option.'); }
+    setMsg('');
+    if (mode !== 'area' || !q.trim()) return;
+    const local = shops.filter((s) => s.area.toLowerCase().includes(q.trim().toLowerCase()));
+    if (local.length) { setCenter({ ...local[0].gps, label: local[0].area }); return; }
+    setBusy(true);
+    try {
+      const g = await geocode(q.trim());
+      if (g) setCenter(g); else setMsg(t('no_shops_here'));
+    } catch { setMsg('Map search failed. Check internet.'); }
     setBusy(false);
   };
-  const submit = () => {
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 10) { setMsg(t('phone_hint')); return; }
-    const existing = store.get().shops.find((x) => x.phone === digits.slice(-10));
-    const r = addShop({
-      name: pick?.name || name || existing?.name || `Shop ${digits.slice(-4)}`,
-      owner: owner || undefined,
-      area: pick?.area,
-      gps: pick ? { lat: pick.lat, lng: pick.lng } : undefined,
-      phone: digits,
-      source: pick ? 'map' : 'phone',
-      addedBy: session && 'userId' in session ? session.userId : 'rep',
-    });
-    setMsg(r.existed ? `${r.shop.name}: ${t(r.shop.status)}` : `✓ ${r.shop.name} · ${t('send_request')} ✓`);
-    if (!r.existed) setTimeout(onClose, 900);
+  const nearMe = async () => {
+    setBusy(true); setMsg('');
+    try { const p = await myLocation(); setMe(p); setCenter(p); setMode('area'); setQ(''); }
+    catch (e: any) { setMsg(e.message); }
+    setBusy(false);
   };
+  const nearby = shops.filter((s) => distanceM(center, s.gps) < 5000).length;
+  const pins: Pin[] = [
+    ...results.map(({ sh, st }) => ({ id: sh.id, lat: sh.gps.lat, lng: sh.gps.lng, label: sh.name, kind: (st === 'connected' ? 'linked' : st === 'pending' ? 'pending' : 'other') as Pin['kind'] })),
+    ...(me ? [{ id: 'me', lat: me.lat, lng: me.lng, label: 'You', kind: 'me' as const }] : []),
+  ];
 
   return (
-    <div className="sheet-bg" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-label={t('add_shop')} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-h"><b>{t('add_shop')}</b><button className="link" onClick={onClose} aria-label="Close">✕</button></div>
-        <div className="filters">
-          <button className={mode === 'map' ? 'on' : ''} onClick={() => setMode('map')}>🗺 {t('from_map')}</button>
-          <button className={mode === 'phone' ? 'on' : ''} onClick={() => setMode('phone')}>📞 {t('by_phone')}</button>
-        </div>
-        {mode === 'map' && (
-          <>
-            <form className="search-row" onSubmit={(e) => { e.preventDefault(); search(); }}>
-              <input className="search" placeholder={t('map_hint')} value={q} onChange={(e) => setQ(e.target.value)} />
-              <button className="btn-a" disabled={busy}>{busy ? '…' : t('search')}</button>
-            </form>
-            {results && (
-              <ul className="places">
-                {results.map((p, i) => (
-                  <li key={i} className={pick === p ? 'on' : ''} onClick={() => setPick(p)}>
-                    <b>{p.name}</b><span>{p.display}</span>
-                  </li>
-                ))}
-                {!results.length && <li className="muted">No result — add by phone number.</li>}
-              </ul>
-            )}
-          </>
-        )}
-        {(mode === 'phone' || pick) && (
-          <div className="form">
-            {mode === 'phone' && <input placeholder={t('shop_name')} value={name} onChange={(e) => setName(e.target.value)} />}
-            <input placeholder={t('owner_name')} value={owner} onChange={(e) => setOwner(e.target.value)} />
-            <input placeholder={t('phone_hint')} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <button className="btn-a ok big" onClick={submit}>{t('send_request')}</button>
-            <p className="muted small">The shopkeeper gets a request in their {brand.name} app and can accept, deny or block.</p>
-          </div>
-        )}
-        {msg && <div className="note">{msg}</div>}
+    <>
+      <div className="filters">
+        {(['area', 'name', 'item'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setQ(''); }}>{t(m === 'area' ? 'by_area' : m === 'name' ? 'by_name' : 'by_item')}</button>)}
+        <button onClick={nearMe} disabled={busy}>📍 {t('near_me')}</button>
       </div>
+      <form className="search-row" onSubmit={(e) => { e.preventDefault(); search(); }}>
+        <input className="search" list={mode === 'item' ? 'munshi-products' : undefined} placeholder={t(mode === 'area' ? 'area_hint' : mode === 'name' ? 'name_hint' : 'item_hint')} value={q} onChange={(e) => setQ(e.target.value)} />
+        {mode === 'area' && <button className="btn-a" disabled={busy}>{busy ? '…' : t('search')}</button>}
+        <datalist id="munshi-products">{products.map((p) => <option key={p.sku} value={p.name} />)}</datalist>
+      </form>
+      <MapView center={center} pins={pins} onPin={(id) => { setSel(id); document.getElementById('shop-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} height={210} />
+      <div className="map-legend"><i className="lg linked" /> {t('linked')} <i className="lg pending" /> {t('request_sent')} <i className="lg other" /> Munshi</div>
+      {msg && <div className="note">{msg}</div>}
+      {nearby < 3 && me && (
+        <button className="btn-a" onClick={() => { seedDemoShopsAround(center); setMsg('✓ Demo shops placed around you'); }}>🧪 {t('demo_shops')}</button>
+      )}
+      {!results.length && <div className="empty-card">{t('no_shops_here')}</div>}
+      <ul className="shop-list">
+        {results.map(({ sh, km, st }) => (
+          <li key={sh.id} id={'shop-' + sh.id} className={`shop-card compact ${sel === sh.id ? 'sel' : ''}`}>
+            <div className="sc-top">
+              <div><b>{sh.name}</b><span>{sh.owner} · {sh.area} · {km.toFixed(1)} {t('km_away')}</span></div>
+              {st === 'connected' ? <span className="chip-l connected">✓ {t('linked')}</span>
+                : st === 'pending' ? <span className="chip-l pending">{t('request_sent')}</span>
+                : st === 'blocked' ? <span className="chip-l blocked">{t('blocked')}</span>
+                : <button className="btn-a ok sm" onClick={() => { const r = requestLink(rep, sh.id); if (!r.ok) setMsg(r.error!); }}>+ {t('send_link')}</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <button className="link small" onClick={() => setInvite(!invite)}>📞 {t('not_on_munshi')}</button>
+      {invite && <Invite at={center} onDone={(m) => { setMsg(m); setInvite(false); }} />}
+    </>
+  );
+}
+
+function Invite({ at, onDone }: { at: { lat: number; lng: number }; onDone: (m: string) => void }) {
+  const t = useT();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const go = () => {
+    const p = phone.replace(/\D/g, '').slice(-10);
+    if (p.length !== 10 || !name.trim()) return;
+    const sh = createShop({ name, phone: p, gps: at, source: 'phone', addedBy: repIdOf() });
+    requestLink(repIdOf(), sh.id);
+    onDone(`✓ ${sh.name}: ${t('request_sent')}`);
+  };
+  return (
+    <div className="form card">
+      <input placeholder={t('shop_name')} value={name} onChange={(e) => setName(e.target.value)} />
+      <input placeholder={t('phone_hint')} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <button className="btn-a ok" onClick={go}>{t('invite')}</button>
     </div>
   );
 }
 
 export function RepOrders() {
   const t = useT();
-  const drafts = useStore((s) => [...s.drafts].reverse());
+  const rep = repIdOf();
+  const drafts = useStore((s) => [...s.drafts].reverse().filter((d) => !rep || d.repId === rep));
   const shops = useStore((s) => s.shops);
   const [open, setOpen] = useState<string | null>(null);
   return (

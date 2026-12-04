@@ -21,5 +21,6 @@ export function detectLang(text: string): LangKey | null {
   if (latin < 6) return null;
   const words = t.split(/\s+/).length;
   const hing = (t.match(HINGLISH_WORDS) || []).length;
-  return hing / words > 0.15 ? 'hinglish' : 'english';
+  // Roman-script Hindi mixed with English is not a separate UI language: keep the user's choice.
+  return hing / words > 0.15 ? null : 'english';
 }

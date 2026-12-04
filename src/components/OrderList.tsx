@@ -1,0 +1,124 @@
+// The rep's live order list: fills in while the rep talks, editable by hand, Send when done.
+import { useState } from 'react';
+import { useStore, store, inr, type Draft } from '../backend/store';
+import { shopSells } from '../backend/api';
+import { activeList, addToList, setQty, sendList } from '../backend/orderList';
+import { live } from '../lib/live';
+import { useT } from '../strings';
+import { HaanSteps, Icon, STATUS_KEY, time } from './ui';
+
+export function VoicePlay({ id }: { id: string }) {
+  const n = useStore((s) => s.voiceNotes.find((v) => v.id === id));
+  if (!n) return null;
+  return <button className="play-note" onClick={() => new Audio(`data:${n.mime};base64,${n.b64}`).play()} aria-label="Play voice message">▶︎</button>;
+}
+
+export function Messages({ d }: { d: Draft }) {
+  if (!d.messages?.length) return null;
+  return (
+    <ul className="msgs">
+      {d.messages.map((m) => (
+        <li key={m.id} className={`msg from-${m.from}`}>
+          {m.voiceId && <VoicePlay id={m.voiceId} />}
+          <span>{m.text}</span>
+          <time>{time(m.at)}</time>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function OrderList() {
+  const t = useT();
+  const s = useStore((x) => x);
+  const rep = s.session?.role === 'rep' ? s.session.userId : '';
+  const linked = s.links.filter((l) => l.repId === rep && l.status === 'connected').map((l) => s.shops.find((x) => x.id === l.shopId)!).filter(Boolean);
+  const openList = activeList(s);
+  // Keep the finished list on screen (Saved ✓) until the rep starts a new one.
+  const last = s.drafts.find((x) => x.id === s.activeDraftId);
+  const d = openList || (last && ['confirmed', 'committed', 'cancelled'].includes(last.status) ? last : undefined);
+  const shopId = d?.shopId || s.focusShopId || '';
+  const shop = s.shops.find((x) => x.id === shopId);
+  const [pick, setPick] = useState('');
+  const [qty, setQ] = useState(1);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState(true);
+  const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
+  const sent = d && d.status !== 'draft';
+
+  const chooseShop = (id: string) => {
+    store.set((x) => { x.focusShopId = id || undefined; x.activeDraftId = undefined; });
+    const sh = store.get().shops.find((x) => x.id === id);
+    if (sh) live.appEvent(`The rep selected "${sh.name}" (shop_id ${sh.id}) in the app. Start a new list for this shop.`);
+  };
+  const add = () => {
+    setErr('');
+    if (!shopId) return setErr(t('pick_shop'));
+    if (!pick) return setErr(t('pick_item'));
+    const r: any = addToList(shopId, pick, Math.max(1, qty));
+    if (r && r.ok === false) setErr(r.error);
+    setPick(''); setQ(1);
+  };
+  const send = () => {
+    const r: any = sendList();
+    if (r && r.ok === false) setErr(r.error);
+  };
+
+  return (
+    <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
+      <div className="ol-head">
+        <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable).length}` : ''} {open ? '▾' : '▸'}</button>
+        <select value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
+          <option value="">{t('pick_shop')}…</option>
+          {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
+        </select>
+      </div>
+      {open && (
+        <>
+          {!d?.items.length && <p className="muted small ol-empty">{t('list_empty')}</p>}
+          {!!d?.items.length && (
+            <ul className="ol-items">
+              {d.items.map((i) => (
+                <li key={i.sku} className={i.unavailable ? 'struck' : ''}>
+                  <label className="ol-tick">
+                    <input type="checkbox" checked={!i.unavailable} disabled={!!i.unavailable || d.status === 'committed'} onChange={() => setQty(i.sku, 0)} aria-label={`${i.name}`} />
+                    <span className="ol-name">{i.name}{i.unavailable && <em className="cant"> · {t('cant_supply')}</em>}</span>
+                  </label>
+                  <span className="ol-qty">
+                    <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable}>−</button>
+                    <b>{i.qty}</b>
+                    <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable}>+</button>
+                  </span>
+                  <span className="ol-amt">{inr(i.amount)}</span>
+                </li>
+              ))}
+              <li className="ol-total"><span>Total{d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode}` : ''}{d.nextVisit ? ` · ↻ ${d.nextVisit.label}` : ''}</span><b>{inr(d.orderTotal)}</b></li>
+            </ul>
+          )}
+          {d?.notes.length ? <div className="draft-notes"><Icon name="alert" size={13} /> {d.notes.join(' · ')}</div> : null}
+          {d && <Messages d={d} />}
+          {(!d || d.status === 'draft' || d.status === 'awaiting_shopkeeper') && (
+            <div className="ol-add">
+              <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('pick_item')}>
+                <option value="">+ {t('pick_item')}</option>
+                {products.map((p) => <option key={p.sku} value={p.sku} disabled={p.stockPeti === 0}>{p.name}{p.stockPeti === 0 ? ' (out of stock)' : ''}</option>)}
+              </select>
+              <input type="number" min={1} value={qty} onChange={(e) => setQ(+e.target.value)} aria-label="Peti" />
+              <button className="btn-a" onClick={add}>{t('add')}</button>
+            </div>
+          )}
+          {err && <div className="err">{err}</div>}
+          {d && d.status === 'draft' && !!d.items.length && (
+            <button className="btn-a ok big" onClick={send}><Icon name="send" size={16} /> {t('send_list')}</button>
+          )}
+          {d && d.status !== 'draft' && (
+            <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}{d.receiptId ? ` · ${d.receiptId}` : ''}</span><HaanSteps d={d} /></div>
+          )}
+          {d && ['committed', 'cancelled'].includes(d.status) && (
+            <button className="btn-a" onClick={() => store.set((x) => { x.activeDraftId = undefined; })}>+ New list</button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

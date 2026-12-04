@@ -41,8 +41,8 @@ export const STATUS_KEY: Record<Draft['status'], StrKey> = {
 };
 
 export const STATUS_LABEL: Record<Draft['status'], string> = {
-  draft: 'Reading back to rep',
-  owner_approval: 'Waiting for owner',
+  draft: 'Writing the list',
+  owner_approval: 'Waiting for admin',
   awaiting_shopkeeper: 'Waiting for shopkeeper',
   confirmed: 'Shopkeeper confirmed',
   disputed: 'Not verified',
@@ -80,7 +80,7 @@ export function DraftLines({ d, compact = false }: { d: Draft; compact?: boolean
   return (
     <div className={`draft-lines ${compact ? 'compact' : ''}`}>
       {d.items.map((i) => (
-        <div className="row" key={i.sku}>
+        <div className={`row ${i.unavailable ? 'struck' : ''}`} key={i.sku}>
           <span className="qty">{i.qty}</span>
           <span className="name">peti {i.name}</span>
           <span className="amt">{inr(i.amount)}</span>

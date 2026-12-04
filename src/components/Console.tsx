@@ -1,25 +1,29 @@
 import { useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround } from '../backend/api';
+import { myLocation } from './MapView';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
 import { lazy, Suspense } from 'react';
 const VoiceLab = lazy(() => import('./VoiceLab').then((m) => ({ default: m.VoiceLab })));
 
-type Tab = 'agent' | 'latency' | 'books' | 'owner' | 'lab';
+type Tab = 'agent' | 'latency' | 'books' | 'owner' | 'lab' | 'team' | 'people';
 
-export function Console() {
-  const [tab, setTab] = useState<Tab>('agent');
+export function Console({ mode = 'admin' }: { mode?: 'owner' | 'admin' }) {
+  const [tab, setTab] = useState<Tab>(mode === 'owner' ? 'team' : 'agent');
   const pending = useStore((s) => s.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length);
-  const tabs: { id: Tab; label: string; icon: string; badge?: number }[] = [
+  const all: { id: Tab; label: string; icon: string; badge?: number }[] = [
+    { id: 'team', label: 'Team sales', icon: 'user' },
+    { id: 'owner', label: 'Approvals', icon: 'shield', badge: pending },
+    { id: 'books', label: 'Books', icon: 'book' },
     { id: 'agent', label: 'Agent actions', icon: 'bolt' },
     { id: 'latency', label: 'Latency', icon: 'clock' },
-    { id: 'books', label: 'Books', icon: 'book' },
-    { id: 'owner', label: 'Owner', icon: 'user', badge: pending },
+    { id: 'people', label: 'People & shops', icon: 'pin' },
     { id: 'lab', label: 'Voice lab', icon: 'flask' },
   ];
+  const tabs = mode === 'owner' ? all.filter((x) => ['team', 'owner', 'books'].includes(x.id)) : all;
   return (
     <div className="console">
       <div className="console-tabs" role="tablist" aria-label="Dashboard sections">
@@ -35,6 +39,8 @@ export function Console() {
         {tab === 'latency' && <Latency />}
         {tab === 'books' && <Books />}
         {tab === 'owner' && <Owner />}
+        {tab === 'team' && <Team />}
+        {tab === 'people' && <People />}
         {tab === 'lab' && <Suspense fallback={<Empty text="Loading voice lab…" />}><VoiceLab /></Suspense>}
       </div>
     </div>
@@ -252,8 +258,9 @@ function Owner() {
     ownerDecide(id, ok);
     notifyRep(
       ok
-        ? `[EVENT] Owner ${brand.ownerName} APPROVED the credit for ${id}. Read the entry back to the rep once more and ask "Theek hai?" before sending to the shopkeeper.`
-        : `[EVENT] Owner ${brand.ownerName} REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new entry.`
+        ? `[EVENT] The owner APPROVED the credit for ${id}. Now send it to the shopkeeper (request_shopkeeper_confirmation) and tell the rep in one line.`
+        : `[EVENT] The owner REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new list.`,
+      s.drafts.find((d) => d.id === id)?.repId
     );
   };
 
@@ -385,5 +392,71 @@ function RouteCard() {
         {route?.narrative && <blockquote className="summary-text small">{route.narrative}<footer>{route.model} · {route.totalKm} km total</footer></blockquote>}
       </div>
     </>
+  );
+}
+
+/** Owner view: who sold what, and how much. */
+function Team() {
+  const s = useStore((x) => x);
+  const reps = s.users.filter((u) => u.role === 'rep');
+  const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
+  const done = s.drafts.filter((d) => d.status === 'committed');
+  return (
+    <div className="books">
+      <h4>Reps</h4>
+      <table>
+        <thead><tr><th>Rep</th><th>Shops</th><th>Orders</th><th>Sales</th><th>Cash</th><th>Waiting</th></tr></thead>
+        <tbody>
+          {reps.map((r) => {
+            const mine = done.filter((d) => d.repId === r.id);
+            return (
+              <tr key={r.id}>
+                <td><b>{r.name}</b><br /><span className="muted small">{r.phone || r.email}</span></td>
+                <td>{s.links.filter((l) => l.repId === r.id && l.status === 'connected').length}</td>
+                <td>{mine.length}</td>
+                <td>{inr(mine.reduce((a, d) => a + d.orderTotal, 0))}</td>
+                <td>{inr(mine.reduce((a, d) => a + d.payment.amount, 0))}</td>
+                <td>{s.drafts.filter((d) => d.repId === r.id && ['awaiting_shopkeeper', 'owner_approval'].includes(d.status)).length}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <h4>Who sold what</h4>
+      {!done.length && <Empty text="No saved orders yet." />}
+      <table>
+        <tbody>
+          {[...done].reverse().slice(0, 40).map((d) => (
+            <tr key={d.id}>
+              <td>{s.users.find((u) => u.id === d.repId)?.name || '—'}</td>
+              <td>{shopName(d.shopId)}</td>
+              <td>{d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ')}</td>
+              <td className="num">{inr(d.orderTotal)}</td>
+              <td className="muted">{time(d.committedAt || d.updatedAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Admin only: every account, shop and rep↔shop link. */
+function People() {
+  const s = useStore((x) => x);
+  const [msg, setMsg] = useState('');
+  const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
+  const userName = (id: string) => s.users.find((x) => x.id === id)?.name || id;
+  return (
+    <div className="books">
+      <button className="btn" onClick={async () => { try { const p = await myLocation(); seedDemoShopsAround(p); setMsg('✓ 6 demo shops placed around your location'); } catch (e: any) { setMsg(e.message); } }}>📍 Place demo shops around my location</button>
+      {msg && <p className="muted">{msg}</p>}
+      <h4>Accounts ({s.users.length})</h4>
+      <table><tbody>{s.users.map((u) => <tr key={u.id}><td>{u.role}</td><td><b>{u.name}</b></td><td className="mono">{u.phone || u.email}</td><td>{u.shopId ? shopName(u.shopId) : ''}</td></tr>)}</tbody></table>
+      <h4>Shops ({s.shops.length})</h4>
+      <table><tbody>{s.shops.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{x.area}</td><td className="mono">{x.phone}</td><td>{x.pinned ? '📍' : '—'}</td><td className="num">{inr(x.balance)}</td></tr>)}</tbody></table>
+      <h4>Links</h4>
+      <table><tbody>{s.links.map((l) => <tr key={l.id}><td>{userName(l.repId)}</td><td>↔ {shopName(l.shopId)}</td><td>{l.status}</td></tr>)}</tbody></table>
+    </div>
   );
 }

@@ -5,11 +5,24 @@ import { useStore } from './backend/store';
 import type { LangKey } from './i18n';
 
 export const EN = {
-  rep: 'Sales rep', shopkeeper: 'Shopkeeper', owner: 'Owner',
-  login_title: 'Who are you?', login_sub: 'One app for the rep, the shopkeeper and the owner.',
-  username: 'Username', continue: 'Continue', phone: 'Mobile number', send_otp: 'Send OTP', otp: 'Enter OTP', verify: 'Verify',
+  admin: 'Admin', choose_lang: 'Choose your language', text_size: 'Text size',
+  login: 'Log in', signup: 'Sign up', new_here: 'New here? Sign up', have_acc: 'Already have an account? Log in',
+  phone_or_email: 'Mobile number or email', your_name: 'Your name', otp_sent_to: 'OTP sent to', otp_auto: 'filled in automatically for the demo (SMS in the real app)',
+  no_account: 'No account with this number. Sign up?', already_exists: 'This number already has an account. Log in instead.', admin_login: 'Admin login',
+  my_shops: 'My shops', find_shops: 'Find shops', near_me: 'Near me', by_area: 'Area', by_name: 'Name', by_item: 'Item',
+  area_hint: 'Type an area, e.g. Sitabuldi', name_hint: 'Shop or owner name', item_hint: 'Item, e.g. Parle-G',
+  linked: 'Linked', request_sent: 'Request sent', send_link: 'Send link request', remove: 'Remove', open_gmaps: 'Google Maps',
+  not_on_munshi: 'Shop not on Munshi? Invite by number', invite: 'Invite', km_away: 'km away', no_shops_here: 'No shops found here.',
+  my_shop: 'My shop', pin_shop: 'Shop location', pin_hint: 'Tap the map where your shop is, or use your location.', use_gps: 'Use my location', pin_saved: 'Location saved',
+  order_list: 'Order list', add: 'Add', pick_item: 'Pick an item', send_list: 'Send to shopkeeper', list_empty: 'Speak or pick items. They appear here as you talk.',
+  pick_shop: 'Select a shop', cant_supply: 'Cannot supply', comment: 'Note', write_comment: 'Write a note for the rep…', voice_msg: 'Voice message', send: 'Send',
+  being_prepared: 'Your rep is writing an order…', link_requests: 'Link requests', wants_link: 'wants to link with your shop',
+  untick_hint: 'Untick what you cannot give. The rep sees it at once.', people: 'People', demo_shops: 'Place demo shops around me', sent_to_shop: 'Sent to shopkeeper',
+  rep: 'Sales rep', shopkeeper: 'Shopkeeper', owner: 'Owner (Malik)', team: 'Team', admin_pw: 'Admin password', wrong_pw: 'Wrong password',
+  login_title: 'Who are you?',
+  continue: 'Continue', phone: 'Mobile number', send_otp: 'Send OTP', otp: 'Enter OTP', verify: 'Verify',
   demo_otp: 'Demo OTP', new_shop_q: 'New to Munshi? Register your shop', shop_name: 'Shop name', owner_name: 'Your name', area: 'Area', register: 'Register',
-  logout: 'Log out', language: 'Language', auto_lang: 'Switch language automatically when I speak', big_text: 'Bigger text',
+  logout: 'Log out', language: 'Language', auto_lang: 'Switch the app to the language I speak',
   tab_munshi: 'Munshi', tab_shops: 'Shops', tab_orders: 'Orders', tab_me: 'Me', tab_inbox: 'Inbox', tab_khata: 'Khata', tab_items: 'My items',
   search_shops: 'Search shops', add_shop: 'Add shop', from_map: 'Search map', by_phone: 'By phone number',
   map_hint: 'Search the shop on the map (OpenStreetMap)', phone_hint: "Shopkeeper's mobile number", send_request: 'Send request',
@@ -25,46 +38,33 @@ export const EN = {
   noise_quiet: 'Quiet', noise_normal: 'Normal', noise_noisy: 'Noisy — I will double-check numbers', noise_very: 'Very noisy — speak close to the phone',
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
   connecting: 'Connecting…', listening: 'Listening… you can interrupt', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
-  sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Reading back',
-  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for owner', status_confirmed: 'Confirmed',
+  sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Writing the list',
+  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for admin', status_confirmed: 'Confirmed',
   next_visit: 'Next visit', receipt: 'Receipt', from_rep: 'From your rep', items: 'items', search: 'Search',
 } as const;
 
 export type StrKey = keyof typeof EN;
 type Dict = Partial<Record<StrKey, string>>;
 
-const HINGLISH: Dict = {
-  rep: 'Sales rep', shopkeeper: 'Dukaandaar', owner: 'Maalik',
-  login_title: 'Aap kaun hain?', login_sub: 'Rep, dukaandaar aur maalik — sab ke liye ek app.',
-  continue: 'Aage badhein', phone: 'Mobile number', send_otp: 'OTP bhejo', otp: 'OTP daalo', verify: 'Verify karo',
-  new_shop_q: 'Munshi pe naye ho? Apni dukaan register karo', shop_name: 'Dukaan ka naam', owner_name: 'Aapka naam', area: 'Ilaaka', register: 'Register karo',
-  logout: 'Log out', language: 'Bhasha', auto_lang: 'Jis bhasha mein bolun, app khud usi mein ho jaye', big_text: 'Bada text',
-  tab_shops: 'Dukaanein', tab_orders: 'Orders', tab_me: 'Main', tab_inbox: 'Inbox', tab_khata: 'Khata', tab_items: 'Mere items',
-  search_shops: 'Dukaan dhoondo', add_shop: 'Dukaan jodo', from_map: 'Map pe dhoondo', by_phone: 'Number se',
-  map_hint: 'Map pe dukaan dhoondo (OpenStreetMap)', phone_hint: 'Dukaandaar ka mobile number', send_request: 'Request bhejo',
-  pending: 'Pending', connected: 'Juda hua', denied: 'Mana kiya', blocked: 'Block', balance: 'Baaki', due: 'Baaki', last_order: 'Pichhla order',
-  order_here: 'Bolke order do', no_orders: 'Abhi koi order nahi.',
-  connect_req: 'aapse judna chahte hain', accept: 'Haan, jodo', deny: 'Mana karo', block: 'Block karo',
-  confirm: 'Confirm', reject: 'Kuch galat hai', voice_yes: '“Haan” bolke confirm karo', edit_price: 'Rate badlo', discount: 'Discount',
-  final_say: 'Rate ka aakhri faisla aapka hai.', waiting_orders: 'Aapke liye orders', nothing_waiting: 'Abhi kuch nahi. Rep ka naya order yahan aayega.',
-  all: 'Sab', orders: 'Orders', payments: 'Payment', pending_dues: 'Baaki', total_due: 'Kul baaki', paid: 'Diya', pay_upi: 'UPI se do',
-  my_items: 'Mere items aur rate', save: 'Save karo', saved: 'Save ho gaya', rate: 'Rate / peti', list_price: 'List rate',
-  voice_setup: 'Ek baar awaaz setup', voice_setup_sub: 'Aapki “haan” sirf aapki awaaz se maani jayegi. 5 second boliye:', record: 'Awaaz record karo', re_enrol: 'Dobara record karo',
-  voice_on_file: 'Awaaz is phone pe save hai',
-  noise_quiet: 'Shaant', noise_normal: 'Normal', noise_noisy: 'Shor hai — main numbers dobara check karunga', noise_very: 'Bahut shor — phone paas rakh ke boliye',
-  hero: 'Bolo, aur hisaab ho gaya.', hint: 'Mic dabaiye aur waise hi boliye jaise dukaan pe bolte ho:', tap: 'Munshi se baat karne ke liye dabao',
-  connecting: 'Jud raha hai…', listening: 'Sun raha hoon… beech mein tok sakte ho', speaking: 'Munshi bol raha hai — kabhi bhi tok do', type: 'Ya type karo…', photo: 'Diary ki photo',
-  sync_live: 'Live sync', sync_local: 'Sirf is phone pe', status_awaiting: 'Dukaandaar ka intezaar', status_saved: 'Save ho gaya', status_draft: 'Padh ke suna raha',
-  status_disputed: 'Confirm nahi hua', status_cancelled: 'Cancel', status_owner: 'Maalik ka intezaar', status_confirmed: 'Confirm ho gaya',
-  next_visit: 'Agla visit', receipt: 'Rasid', from_rep: 'Aapke rep se', items: 'items', search: 'Dhoondo',
-};
-
 const HINDI: Dict = {
-  rep: 'सेल्स रेप', shopkeeper: 'दुकानदार', owner: 'मालिक',
-  login_title: 'आप कौन हैं?', login_sub: 'रेप, दुकानदार और मालिक — सबके लिए एक ऐप।',
-  username: 'यूज़रनेम', continue: 'आगे बढ़ें', phone: 'मोबाइल नंबर', send_otp: 'OTP भेजें', otp: 'OTP डालें', verify: 'वेरिफ़ाई करें',
+  admin: 'एडमिन', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
+  login: 'लॉग इन', signup: 'साइन अप', new_here: 'नए हैं? साइन अप करें', have_acc: 'पहले से अकाउंट है? लॉग इन करें',
+  phone_or_email: 'मोबाइल नंबर या ईमेल', your_name: 'आपका नाम', otp_sent_to: 'OTP भेजा गया', otp_auto: 'डेमो में अपने-आप भर गया (असली ऐप में SMS)',
+  no_account: 'इस नंबर से कोई अकाउंट नहीं। साइन अप करें?', already_exists: 'इस नंबर का अकाउंट पहले से है। लॉग इन करें।', admin_login: 'एडमिन लॉग इन',
+  my_shops: 'मेरी दुकानें', find_shops: 'दुकान खोजें', near_me: 'मेरे पास', by_area: 'इलाका', by_name: 'नाम', by_item: 'सामान',
+  area_hint: 'इलाका लिखें, जैसे सीताबर्डी', name_hint: 'दुकान या मालिक का नाम', item_hint: 'सामान, जैसे पारले-जी',
+  linked: 'जुड़ी हुई', request_sent: 'रिक्वेस्ट भेजी', send_link: 'जुड़ने की रिक्वेस्ट भेजें', remove: 'हटाएँ', open_gmaps: 'गूगल मैप्स',
+  not_on_munshi: 'दुकान मुंशी पर नहीं? नंबर से बुलाएँ', invite: 'बुलाएँ', km_away: 'कि.मी. दूर', no_shops_here: 'यहाँ कोई दुकान नहीं मिली।',
+  my_shop: 'मेरी दुकान', pin_shop: 'दुकान की जगह', pin_hint: 'मैप पर अपनी दुकान की जगह दबाएँ, या अपनी लोकेशन लें।', use_gps: 'मेरी लोकेशन लें', pin_saved: 'जगह सेव हो गई',
+  order_list: 'ऑर्डर लिस्ट', add: 'जोड़ें', pick_item: 'सामान चुनें', send_list: 'दुकानदार को भेजें', list_empty: 'बोलिए या सामान चुनिए। बोलते-बोलते यहाँ लिस्ट बनेगी।',
+  pick_shop: 'दुकान चुनें', cant_supply: 'नहीं दे सकते', comment: 'नोट', write_comment: 'रेप के लिए नोट लिखें…', voice_msg: 'आवाज़ संदेश', send: 'भेजें',
+  being_prepared: 'आपका रेप ऑर्डर लिख रहा है…', link_requests: 'जुड़ने की रिक्वेस्ट', wants_link: 'आपकी दुकान से जुड़ना चाहते हैं',
+  untick_hint: 'जो नहीं दे सकते उसका टिक हटाएँ। रेप को तुरंत दिखेगा।', people: 'लोग', demo_shops: 'मेरे आसपास डेमो दुकानें रखें', sent_to_shop: 'दुकानदार को भेजा',
+  rep: 'सेल्स रेप', shopkeeper: 'दुकानदार', owner: 'मालिक', team: 'टीम', admin_pw: 'एडमिन पासवर्ड', wrong_pw: 'गलत पासवर्ड',
+  login_title: 'आप कौन हैं?',
+  continue: 'आगे बढ़ें', phone: 'मोबाइल नंबर', send_otp: 'OTP भेजें', otp: 'OTP डालें', verify: 'वेरिफ़ाई करें',
   demo_otp: 'डेमो OTP', new_shop_q: 'मुंशी पर नए हैं? अपनी दुकान रजिस्टर करें', shop_name: 'दुकान का नाम', owner_name: 'आपका नाम', area: 'इलाका', register: 'रजिस्टर करें',
-  logout: 'लॉग आउट', language: 'भाषा', auto_lang: 'जिस भाषा में बोलूँ, ऐप उसी में हो जाए', big_text: 'बड़ा टेक्स्ट',
+  logout: 'लॉग आउट', language: 'भाषा', auto_lang: 'जिस भाषा में बोलूँ, ऐप उसी में हो जाए',
   tab_munshi: 'मुंशी', tab_shops: 'दुकानें', tab_orders: 'ऑर्डर', tab_me: 'मैं', tab_inbox: 'इनबॉक्स', tab_khata: 'खाता', tab_items: 'मेरे आइटम',
   search_shops: 'दुकान खोजें', add_shop: 'दुकान जोड़ें', from_map: 'मैप पर खोजें', by_phone: 'नंबर से',
   map_hint: 'मैप पर दुकान खोजें (OpenStreetMap)', phone_hint: 'दुकानदार का मोबाइल नंबर', send_request: 'रिक्वेस्ट भेजें',
@@ -80,13 +80,13 @@ const HINDI: Dict = {
   noise_quiet: 'शांत', noise_normal: 'सामान्य', noise_noisy: 'शोर है — मैं नंबर दोबारा पूछूँगा', noise_very: 'बहुत शोर — फ़ोन पास रखकर बोलिए',
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',
   connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बीच में टोक सकते हैं', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
-  sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'पढ़कर सुना रहा',
-  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'मालिक का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया',
+  sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'लिस्ट बन रही है',
+  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'एडमिन का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया',
   next_visit: 'अगली विज़िट', receipt: 'रसीद', from_rep: 'आपके रेप से', items: 'आइटम', search: 'खोजें',
 };
 
-const BUILT_IN: Partial<Record<LangKey, Dict>> = { english: {}, hinglish: HINGLISH, hindi: HINDI };
-const cacheKey = (l: string) => `munshi-ui-${l}`;
+const BUILT_IN: Partial<Record<LangKey, Dict>> = { english: {}, hindi: HINDI };
+const cacheKey = (l: string) => `munshi-ui-v2-${l}`;
 const loading = new Set<string>();
 
 async function loadTranslation(lang: LangKey) {
@@ -107,7 +107,7 @@ function dictFor(lang: LangKey): Dict {
   try { return JSON.parse(localStorage.getItem(cacheKey(lang)) || '{}'); } catch { return {}; }
 }
 
-/** t('key') in the current app language (falls back to Hinglish, then English). */
+/** t('key') in the current app language (falls back to English). */
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
   const [, bump] = useState(0);
@@ -118,5 +118,5 @@ export function useT() {
     return () => window.removeEventListener('munshi:ui-lang', f);
   }, [lang]);
   const d = dictFor(lang);
-  return (k: StrKey) => d[k] ?? (lang === 'english' ? EN[k] : HINGLISH[k] ?? EN[k]);
+  return (k: StrKey) => d[k] ?? EN[k];
 }
