@@ -27,7 +27,7 @@
 
 **Rep:** Munshi (mic, chat, live order list) · Shops (My shops, pay a shop, Find shops with map) · Orders (In progress / Payment due / Paid) · Me (profile, UPI, My malik).
 
-**Shopkeeper:** Inbox (link requests, orders waiting, recent orders with Pay) · Khata · My items (own price list) · My shop (linked reps, shop details, map pin).
+**Shopkeeper:** Inbox (payments to check: Received / Not received, link requests, orders waiting, recent orders) · Khata · My items (own price list) · My shop (UPI QR, linked reps, shop details, map pin).
 
 **Malik:** Orders (stats, Approve / At shop / Due / Paid, today's summary) · Team (invite, join requests, per-rep sales) · Khata (entries and proof) · Me.
 
