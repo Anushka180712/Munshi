@@ -1,5 +1,5 @@
 // The rep's live order list: fills in while the rep talks, editable by hand, Send when done.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore, store, inr, type Draft } from '../backend/store';
 import { shopSells } from '../backend/api';
 import { activeList, addToList, setQty, sendList } from '../backend/orderList';
@@ -43,6 +43,8 @@ export function OrderList() {
   const [qty, setQ] = useState(1);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState(true);
+  const shopSel = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (!err) return; const tm = setTimeout(() => setErr(''), 3500); return () => clearTimeout(tm); }, [err]);
   const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
   const sent = d && d.status !== 'draft';
 
@@ -53,7 +55,7 @@ export function OrderList() {
   };
   const add = () => {
     setErr('');
-    if (!shopId) return setErr(t('pick_shop'));
+    if (!shopId) { shopSel.current?.focus(); shopSel.current?.classList.add('nudge'); setTimeout(() => shopSel.current?.classList.remove('nudge'), 900); return; }
     if (!pick) return setErr(t('pick_item'));
     const r: any = addToList(shopId, pick, Math.max(1, qty));
     if (r && r.ok === false) setErr(r.error);
@@ -68,7 +70,7 @@ export function OrderList() {
     <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
       <div className="ol-head">
         <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable).length}` : ''} {open ? '▾' : '▸'}</button>
-        <select value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
+        <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
           <option value="">{t('pick_shop')}…</option>
           {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
         </select>

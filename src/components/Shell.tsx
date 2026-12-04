@@ -91,7 +91,6 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
         <LangPicker />
         <b>{t('text_size')}</b>
         <TextSize />
-        <label className="sw"><input type="checkbox" checked={s.settings.autoLang} onChange={(e) => store.set((x) => { x.settings.autoLang = e.target.checked; })} /> {t('auto_lang')}</label>
       </div>
       {extra}
       <button className="btn-a" onClick={logout}>{t('logout')}</button>

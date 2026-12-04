@@ -40,6 +40,7 @@ export class LiveSession {
   private awaitingFirstAudio = false;
   private textSentAt = 0;
   private closedByUser = false;
+  get cancelled() { return this.closedByUser; }
   private startedAt = 0;
   private delivered = new Set<string>();
   private unsubEvents?: () => void;
@@ -79,6 +80,7 @@ export class LiveSession {
       err.code = j.error;
       throw err;
     }
+    if (this.closedByUser) { const e: any = new Error('cancelled'); e.code = 'cancelled'; throw e; }
     log('session', 'Ephemeral token minted on server', { detail: `API key never sent to the browser · model ${j.model}`, ms: j.mintMs, ok: true });
 
     this.player = new Player(24000);

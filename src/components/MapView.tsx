@@ -26,14 +26,26 @@ export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }
     return () => { m.remove(); map.current = undefined; };
   }, []);
 
-  useEffect(() => { map.current?.setView([center.lat, center.lng], map.current.getZoom() < 11 ? zoom : map.current.getZoom()); }, [center.lat, center.lng]);
+  useEffect(() => { map.current?.flyTo([center.lat, center.lng], Math.max(zoom, map.current.getZoom() < 11 ? zoom : map.current.getZoom()), { duration: 0.6 }); }, [center.lat, center.lng]);
 
   useEffect(() => {
     const g = layer.current;
     if (!g) return;
     g.clearLayers();
     pins.forEach((p) => {
-      const mk = L.circleMarker([p.lat, p.lng], { radius: p.kind === 'me' || p.kind === 'pin' ? 9 : 8, color: '#fff', weight: 2, fillColor: COLOR[p.kind], fillOpacity: 1 });
+      if (p.kind === 'pin') {
+        // The shop's own pin: drag it (or tap the map) to move it.
+        const icon = L.divIcon({ className: 'pin-icon', html: '<span>📍</span>', iconSize: [34, 34], iconAnchor: [17, 32] });
+        const m = L.marker([p.lat, p.lng], { icon, draggable: !!pick.current, autoPan: true });
+        m.on('dragend', () => { const ll = m.getLatLng(); pick.current?.({ lat: ll.lat, lng: ll.lng }); });
+        m.bindTooltip(p.label, { direction: 'top', offset: [0, -30] });
+        m.addTo(g);
+        return;
+      }
+      if (p.kind === 'me') {
+        L.circle([p.lat, p.lng], { radius: 60, color: COLOR.me, weight: 1, fillOpacity: 0.12 }).addTo(g);
+      }
+      const mk = L.circleMarker([p.lat, p.lng], { radius: p.kind === 'me' ? 9 : 8, color: '#fff', weight: 2, fillColor: COLOR[p.kind], fillOpacity: 1 });
       mk.bindTooltip(p.label, { direction: 'top', offset: [0, -6] });
       mk.on('click', () => tap.current?.(p.id));
       mk.addTo(g);
@@ -55,6 +67,7 @@ export function myLocation(): Promise<{ lat: number; lng: number }> {
 export async function geocode(q: string): Promise<{ lat: number; lng: number; label: string } | null> {
   const u = new URL('https://nominatim.openstreetmap.org/search');
   u.search = new URLSearchParams({ q, format: 'jsonv2', countrycodes: 'in', limit: '1' }).toString();
+  // (no city bias: the rep can look anywhere in India)
   const j = (await (await fetch(u, { headers: { 'Accept-Language': 'en' } })).json()) as any[];
   return j[0] ? { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name.split(',').slice(0, 2).join(',') } : null;
 }

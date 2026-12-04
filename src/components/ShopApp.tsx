@@ -146,7 +146,7 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
   const shop = s.shops.find((x) => x.id === shopId)!;
   const vp = s.voiceprints.find((v) => v.shopId === shopId);
   const [edits, setEdits] = useState<Record<string, number>>({});
-  const [disc, setDisc] = useState(0);
+  const disc = 0;
   const [editing, setEditing] = useState(false);
   const [rec, setRec] = useState<'idle' | 'reply' | 'checking'>('idle');
   const [lvl, setLvl] = useState(0);
@@ -218,9 +218,6 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
             <span className="a">{inr(i.amount)}</span>
           </div>
         ))}
-        {editing && (
-          <label className="disc-row">{t('discount')} % <input type="number" min={0} max={50} value={disc} onChange={(e) => setDisc(Math.max(0, Math.min(50, +e.target.value)))} /></label>
-        )}
         <div className="line total"><span /><span className="n">Total</span><span /><span className="a">{inr(total)}</span></div>
         {d.payment.amount > 0 && <div className="line pay"><span className="q">₹</span><span className="n">{d.payment.mode.toUpperCase()} {t('paid')}</span><span /><span className="a">−{inr(d.payment.amount)}</span></div>}
         <div className="line bal"><span /><span className="n">{t('balance')}</span><span /><span className="a">{inr(d.prevBalance + total - d.payment.amount)}</span></div>
@@ -228,7 +225,7 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
       </div>
       <Messages d={d} />
       <NoteBox draftId={d.id} />
-      <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} / {t('discount')} · <span className="muted">{t('final_say')}</span></button>
+      <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} · <span className="muted">{t('final_say')}</span></button>
       <div className="row-btns col">
         <button className="btn-a ok big" disabled={!delivered || rec !== 'idle'} onClick={() => tap(true)}><Icon name="check" size={18} /> {t('confirm')} {inr(total)}</button>
         <button className="btn-a voice" disabled={!delivered || rec !== 'idle' || !vp} onClick={voice}>
@@ -292,13 +289,14 @@ export function PinShop({ shopId }: { shopId: string }) {
   const t = useT();
   const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
   const [p, setP] = useState(shop.gps);
+  const [center, setCenter] = useState(shop.gps); // the map only re-centres for GPS, not while dragging
   const [msg, setMsg] = useState('');
-  const gps = async () => { try { const g = await myLocation(); setP(g); } catch (e: any) { setMsg(e.message); } };
+  const gps = async () => { try { const g = await myLocation(); setP(g); setCenter(g); } catch (e: any) { setMsg(e.message); } };
   return (
     <div className="card pin-card" id="pin-shop">
       <div className="card-h">📍 {t('pin_shop')}</div>
       <p className="muted small">{t('pin_hint')}</p>
-      <MapView center={p} zoom={16} pins={[{ id: 'pin', lat: p.lat, lng: p.lng, label: shop.name, kind: 'pin' }]} onPick={setP} height={200} />
+      <MapView center={center} zoom={16} pins={[{ id: 'pin', lat: p.lat, lng: p.lng, label: shop.name, kind: 'pin' }]} onPick={setP} height={200} />
       <div className="row-btns">
         <button className="btn-a" onClick={gps}>🎯 {t('use_gps')}</button>
         <button className="btn-a ok" onClick={() => { pinShop(shopId, p); setMsg('✓ ' + t('pin_saved')); }}>{t('save')}</button>
@@ -384,7 +382,8 @@ export function ShopItems({ shopId }: { shopId: string }) {
   const [rows, setRows] = useState(() =>
     products.map((p) => {
       const c = shop.catalog?.find((x) => x.sku === p.sku);
-      return { sku: p.sku, on: !!c || !shop.catalog, rate: c?.rate ?? p.ratePerPeti, discountPct: c?.discountPct ?? 0 };
+      // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
+      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0 };
     })
   );
   const [ok, setOk] = useState(false);
@@ -406,8 +405,7 @@ export function ShopItems({ shopId }: { shopId: string }) {
           return (
             <li key={r.sku} className={r.on ? '' : 'off'}>
               <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b><small>{t('list_price')} {inr(p.ratePerPeti)} · {p.packsPerPeti}/peti</small></span></label>
-              <label className="it-f">₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value })} aria-label={`${t('rate')} ${p.name}`} /></label>
-              <label className="it-f">%<input type="number" inputMode="numeric" min={0} max={50} value={r.discountPct} disabled={!r.on} onChange={(e) => set({ discountPct: +e.target.value })} aria-label={`${t('discount')} ${p.name}`} /></label>
+              <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
             </li>
           );
         })}

@@ -5,7 +5,7 @@ import { useStore } from './backend/store';
 import type { LangKey } from './i18n';
 
 export const EN = {
-  admin: 'Admin', choose_lang: 'Choose your language', text_size: 'Text size',
+  admin: 'Admin', my_price: 'My price', choose_lang: 'Choose your language', text_size: 'Text size',
   login: 'Log in', signup: 'Sign up', new_here: 'New here? Sign up', have_acc: 'Already have an account? Log in',
   phone_or_email: 'Mobile number or email', your_name: 'Your name', otp_sent_to: 'OTP sent to', otp_auto: 'filled in automatically for the demo (SMS in the real app)',
   no_account: 'No account with this number. Sign up?', already_exists: 'This number already has an account. Log in instead.', admin_login: 'Admin login',
@@ -32,12 +32,12 @@ export const EN = {
   confirm: 'Confirm', reject: 'Something is wrong', voice_yes: 'Say “haan” to confirm', edit_price: 'Change price', discount: 'Discount',
   final_say: 'You have the final say on price.', waiting_orders: 'Orders waiting for you', nothing_waiting: 'Nothing waiting. New orders from your rep will appear here.',
   all: 'All', orders: 'Orders', payments: 'Payments', pending_dues: 'Pending', total_due: 'Total due', paid: 'Paid', pay_upi: 'Pay by UPI',
-  my_items: 'My items and prices', save: 'Save', saved: 'Saved', rate: 'Rate / peti', list_price: 'List price',
+  my_items: 'My items and prices', save: 'Save', saved: 'Saved', rate: 'Rate / peti', list_price: 'Company rate',
   voice_setup: 'One-time voice setup', voice_setup_sub: 'Your “haan” will be accepted only in your voice. Speak for 5 seconds:', record: 'Record voice sample', re_enrol: 'Record again',
   voice_on_file: 'Voice sample saved on this phone',
   noise_quiet: 'Quiet', noise_normal: 'Normal', noise_noisy: 'Noisy — I will double-check numbers', noise_very: 'Very noisy — speak close to the phone',
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
-  connecting: 'Connecting…', listening: 'Listening… you can interrupt', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
+  connecting: 'Connecting…', listening: 'Listening… tap to stop', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
   sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Writing the list',
   status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for admin', status_confirmed: 'Confirmed',
   next_visit: 'Next visit', receipt: 'Receipt', from_rep: 'From your rep', items: 'items', search: 'Search',
@@ -47,7 +47,7 @@ export type StrKey = keyof typeof EN;
 type Dict = Partial<Record<StrKey, string>>;
 
 const HINDI: Dict = {
-  admin: 'एडमिन', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
+  admin: 'एडमिन', my_price: 'मेरा रेट', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
   login: 'लॉग इन', signup: 'साइन अप', new_here: 'नए हैं? साइन अप करें', have_acc: 'पहले से अकाउंट है? लॉग इन करें',
   phone_or_email: 'मोबाइल नंबर या ईमेल', your_name: 'आपका नाम', otp_sent_to: 'OTP भेजा गया', otp_auto: 'डेमो में अपने-आप भर गया (असली ऐप में SMS)',
   no_account: 'इस नंबर से कोई अकाउंट नहीं। साइन अप करें?', already_exists: 'इस नंबर का अकाउंट पहले से है। लॉग इन करें।', admin_login: 'एडमिन लॉग इन',
@@ -79,7 +79,7 @@ const HINDI: Dict = {
   voice_on_file: 'आवाज़ इस फ़ोन पर सेव है',
   noise_quiet: 'शांत', noise_normal: 'सामान्य', noise_noisy: 'शोर है — मैं नंबर दोबारा पूछूँगा', noise_very: 'बहुत शोर — फ़ोन पास रखकर बोलिए',
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',
-  connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बीच में टोक सकते हैं', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
+  connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बंद करने के लिए दबाएँ', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
   sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'लिस्ट बन रही है',
   status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'एडमिन का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया',
   next_visit: 'अगली विज़िट', receipt: 'रसीद', from_rep: 'आपके रेप से', items: 'आइटम', search: 'खोजें',

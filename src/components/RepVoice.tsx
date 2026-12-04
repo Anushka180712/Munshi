@@ -67,6 +67,7 @@ export function RepVoice() {
       if (pass) sessionStorage.setItem('munshi-pass', pass);
       setNeedPass(false);
     } catch (e: any) {
+      if (live.cancelled) return; // the rep tapped again to stop while connecting
       if (e.code === 'passcode') { setNeedPass(true); setErr(pass ? 'Wrong passcode' : ''); }
       else setErr(e.message?.includes('Permission') || e.name === 'NotAllowedError' ? 'Mic permission chahiye — browser mein allow karein.' : e.message || 'Could not connect');
       live.stop();
@@ -84,7 +85,8 @@ export function RepVoice() {
     setOffRec(null);
     setLevel(0);
   };
-  const toggle = () => (offline && status !== 'live' ? recordOffline() : status === 'live' ? live.stop() : status !== 'connecting' && start());
+  // One tap: connect and listen. Tap again (even while connecting): stop.
+  const toggle = () => (offline && status !== 'live' ? recordOffline() : status === 'live' || status === 'connecting' ? live.stop() : start());
 
   const send = (t: string) => {
     if (!t.trim()) return;
@@ -142,7 +144,6 @@ export function RepVoice() {
             <div className="empty-title">{t('hero')}</div>
             <p>{t('hint')}</p>
             <blockquote>“{L.ui.sample}”</blockquote>
-            <p className="kbd-hint">Shortcut: <kbd>Space</kbd> mic on/off</p>
           </div>
         )}
         {transcript.map((l) =>
@@ -185,11 +186,6 @@ export function RepVoice() {
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('type')} aria-label="Type a message to Munshi" />
           <button type="submit" aria-label="Send"><Icon name="send" size={16} /></button>
         </form>
-        <div className="quick">
-          {L.quick.map((q) => (
-            <button key={q} onClick={() => send(q)} title={q}>{q.length > 34 ? q.slice(0, 32) + '…' : q}</button>
-          ))}
-        </div>
       </div>
     </div>
   );

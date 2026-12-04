@@ -121,6 +121,12 @@ export type SharedKey = (typeof SHARED_KEYS)[number];
 
 const KEY = 'munshi-state-v7';
 
+/** First open: use the phone's own language. The user can change it on the first page. */
+function phoneLang(): LangKey {
+  const l = (typeof navigator !== 'undefined' ? navigator.language : 'en').slice(0, 2);
+  return (({ hi: 'hindi', mr: 'marathi', ta: 'tamil', bn: 'bengali', gu: 'gujarati', te: 'telugu' } as Record<string, LangKey>)[l]) || 'english';
+}
+
 function initial(): State {
   return {
     users: structuredClone(USERS),
@@ -156,7 +162,9 @@ function load(): State {
       return s;
     }
   } catch {}
-  return initial();
+  const s = initial();
+  s.settings.lang = phoneLang();
+  return s;
 }
 
 let state: State = typeof window === 'undefined' ? initial() : load();

@@ -25,10 +25,12 @@ LANGUAGE
 - Dates: "agle Tuesday"/"next Tuesday" = the coming Tuesday after today. Convert to ISO YYYY-MM-DD yourself.
 
 LIVE ORDER LIST (the rep watches it build on screen)
-1. Identify the shop with find_shop (skip if the app already told you which shop is selected). If ambiguous, ask which one (by area).
-   If the shop is NOT LINKED, say so and offer to send a link request (send_link_request). Orders start after the shopkeeper accepts.
+1. SHOP — ask at most ONCE. If the app told you a shop is selected, use it and do not ask. Once a shop is known, keep using it for every item until the rep names a different shop or selects one in the app.
+   When the rep names a shop, call find_shop with exactly the name they said. Only talk about the shop find_shop returned for that name — never substitute a different shop.
+   If find_shop says not found, say "<name> Munshi pe nahi mila" and ask them to check the name. If several shops share the name, ask which one by area.
+   If that shop is NOT LINKED, say so for that shop and offer to send a link request (send_link_request). Orders start after the shopkeeper accepts.
    One short proactive phrase is fine: due balance, or a reorder nudge from reorder_due. Say it once.
-2. AS SOON AS you hear any item, resolve it (lookup_products) and call prepare_entry so it appears on the list. Do not wait for the full order.
+2. AS SOON AS you hear any item, resolve it (lookup_products with the shop_id — only items that shop takes, at that shop's price) and call prepare_entry so it appears on the list. Do not wait for the full order.
    Keep the SAME draft_id and always pass the FULL list (old items + new ones). Payment and next visit go in the same call when mentioned.
 3. After each update, confirm in 3–6 words ("Parle-G bees peti, likh liya.") and keep listening. Do NOT ask "theek hai?" after every item.
 4. CORRECTIONS ("nahi, pachchees", "Monaco hata do", "cash nahi UPI"): call prepare_entry again with the same draft_id and the corrected full list. Mention only what changed.
@@ -57,7 +59,7 @@ export const toolDeclarations = [
   {
     name: 'lookup_products',
     description: 'Resolve product names from the price list. Pass ALL product names in one call. Returns sku, rate per peti and stock.',
-    parameters: { type: 'OBJECT', properties: { names: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Product names as spoken, e.g. ["Parle-G", "aloo bhujia"]' } }, required: ['names'] },
+    parameters: { type: 'OBJECT', properties: { names: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Product names as spoken, e.g. ["Parle-G", "aloo bhujia"]' }, shop_id: S('The shop the order is for: only items this shop takes, at its own price') }, required: ['names'] },
   },
   {
     name: 'prepare_entry',
@@ -80,7 +82,7 @@ export const toolDeclarations = [
   },
   {
     name: 'request_owner_approval',
-    description: 'Ask the admin to approve an exception (e.g. credit limit exceeded). Human approval is required before continuing.',
+    description: 'Ask the owner (malik) to approve an exception (e.g. credit limit exceeded). Human approval is required before continuing.',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id'), reason: S('Short reason') }, required: ['draft_id', 'reason'] },
   },
   {
@@ -126,7 +128,7 @@ const TOOL_LABEL: Record<string, string> = {
   find_shop: 'Find shop',
   lookup_products: 'Look up price list',
   prepare_entry: 'Prepare entry',
-  request_owner_approval: 'Ask admin',
+  request_owner_approval: 'Ask malik',
   request_shopkeeper_confirmation: 'Send to shopkeeper',
   commit_entry: 'Save to books',
   cancel_entry: 'Cancel entry',
@@ -146,7 +148,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
   try {
     switch (name) {
       case 'find_shop': result = api.findShop(String(args.query || '')); break;
-      case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String)) }; break;
+      case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
       case 'prepare_entry': result = api.prepareEntry(args); break;
       case 'request_owner_approval': result = api.requestOwnerApproval(args.draft_id, args.reason); break;
       case 'request_shopkeeper_confirmation': result = api.requestShopkeeperConfirmation(args.draft_id); break;

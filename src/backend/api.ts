@@ -17,8 +17,14 @@ export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng
 
 export const here = () => LOCATIONS[store.get().settings.location];
 
-const norm = (s: string) =>
-  s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\b(ji|wali|wala|ki|ka|ke|dukaan|dukan|shop|store|stores|the|bhai)\b/g, ' ').replace(/\s+/g, ' ').trim();
+// Generic shop words ("Traders", "Kirana", "General Store"…) say nothing about WHICH shop it is,
+// so they are dropped before matching: "Ramesh Traders" must not match "Jain Traders".
+const GENERIC = /\b(ji|wali|wala|ki|ka|ke|ko|bhi|order|dukaan|dukan|shop|shops|store|stores|the|bhai|traders?|trading|kirana|general|provisions?|mart|super|supermarket|bazaar|bazar|bhandar|daily|needs|enterprises?|agency|agencies|center|centre|and|co)\b/g;
+const norm = (s: string) => {
+  const base = s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ');
+  const n = base.replace(GENERIC, ' ').replace(/\s+/g, ' ').trim();
+  return n || base.replace(/\s+/g, ' ').trim();
+};
 
 function trigrams(s: string) {
   const t = `  ${s} `;
@@ -48,10 +54,10 @@ export function findShop(query: string) {
   const linked = (id: string) => linkOf(rep, id)?.status === 'connected';
   const ranked = s.shops
     .map((sh) => ({ sh, score: bestSim(query, [sh.name, sh.owner, ...sh.aliases, `${sh.name} ${sh.area}`]), dist: distanceM(loc, sh.gps) }))
-    .filter((x) => x.score > 0.25)
+    .filter((x) => x.score > 0.45)
     .sort((a, b) => b.score - a.score + (linked(b.sh.id) ? 0.1 : 0) - (linked(a.sh.id) ? 0.1 : 0));
 
-  if (!ranked.length) return { found: false, message: `No shop matching "${query}". Ask the rep for the shop name or area.` };
+  if (!ranked.length) return { found: false, message: `No shop called "${query}" on Munshi. Say so in one line and ask the rep to check the name (or pick it in the app). Do NOT suggest a different shop.` };
 
   const top = ranked.filter((x) => x.score >= ranked[0].score - 0.12);
   const nearby = top.find((x) => x.dist < 150);
@@ -62,12 +68,13 @@ export function findShop(query: string) {
     return {
       found: false,
       ambiguous: true,
-      message: 'More than one shop matches. Ask the rep which one (by area).',
+      message: 'More than one shop has this name. Ask the rep which one, naming each by its area (e.g. "Itwari wala ya Sadar wala?").',
       candidates: top.map((x) => ({ shop_id: x.sh.id, name: x.sh.name, area: x.sh.area, owner: x.sh.owner, distance_m: x.dist })),
     };
   }
   const sh = pick.sh;
   const link = linkOf(rep, sh.id);
+  if (link?.status === 'connected') store.set((st) => { st.focusShopId = sh.id; });
   if (link?.status === 'blocked') return { found: false, blocked: true, message: `${sh.name} has blocked this rep. Tell the rep; nothing can be booked here.` };
   if (link?.status !== 'connected')
     return {
@@ -100,8 +107,9 @@ export function findShop(query: string) {
 }
 
 // ───────────────────────── lookup_products ─────────────────────────
-export function lookupProducts(names: string[]) {
+export function lookupProducts(names: string[], shopId?: string) {
   const s = store.get();
+  const shop = s.shops.find((x) => x.id === (shopId || s.focusShopId));
   return names.map((q) => {
     const ranked = s.products.map((p) => ({ p, score: bestSim(q, [p.name, ...p.aliases]) })).sort((a, b) => b.score - a.score);
     const best = ranked[0];
@@ -109,12 +117,17 @@ export function lookupProducts(names: string[]) {
       return { query: q, found: false, message: 'Not in the price list. Ask the rep to repeat or pick one.', suggestions: ranked.slice(0, 3).map((x) => x.p.name) };
     }
     const p = best.p;
+    if (shop && !shopSells(shop, p.sku)) {
+      const keeps = s.products.filter((x) => shopSells(shop, x.sku)).map((x) => x.name);
+      return { query: q, found: false, not_at_this_shop: true, message: `${shop.name} does not take ${p.name}. Tell the rep and offer what they do take.`, shop_takes: keeps };
+    }
+    const c = shop?.catalog?.find((x) => x.sku === p.sku);
     return {
       query: q,
       found: true,
       sku: p.sku,
       name: p.name,
-      rate_per_peti: p.ratePerPeti,
+      rate_per_peti: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti,
       packs_per_peti: p.packsPerPeti,
       stock_peti: p.stockPeti,
       ...(p.stockPeti === 0 ? { warning: 'OUT OF STOCK — cannot be ordered today. Tell the rep and suggest an alternative.' } : {}),
@@ -134,8 +147,9 @@ type PrepareArgs = {
 
 export function prepareEntry(a: PrepareArgs) {
   const s = store.get();
-  const shop = s.shops.find((x) => x.id === a.shop_id);
+  const shop = s.shops.find((x) => x.id === (a.shop_id || s.focusShopId));
   if (!shop) return { ok: false, error: `Unknown shop_id ${a.shop_id}. Call find_shop first.` };
+  a = { ...a, shop_id: shop.id };
   const rep = currentRepId();
   const link = linkOf(rep, shop.id);
   if (rep && link?.status !== 'connected') return { ok: false, error: `${shop.name} is not linked with this rep yet (${link?.status || 'no request'}). Send a link request first; orders start after the shopkeeper accepts.` };
@@ -148,6 +162,7 @@ export function prepareEntry(a: PrepareArgs) {
     const qty = Math.round(Number(it.qty_peti));
     if (!(qty > 0)) { problems.push(`Quantity for ${p.name} is not clear`); continue; }
     if (p.stockPeti === 0) { problems.push(`${p.name} is out of stock`); continue; }
+    if (!shopSells(shop, p.sku)) { problems.push(`${shop.name} does not take ${p.name}`); continue; }
     if (qty > p.stockPeti) problems.push(`Only ${p.stockPeti} peti of ${p.name} in stock (asked ${qty})`);
     const q = Math.min(qty, p.stockPeti);
     // Shopkeeper's own price list wins (their agreed rate and discount for this item).

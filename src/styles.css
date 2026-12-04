@@ -654,3 +654,9 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .books thead th { text-align: left; font-size: 11.5px; color: var(--inkSoft); font-weight: 700; }
 .screen.pad > *, .olist > * { flex-shrink: 0; }
 .login { padding-top: 46px; }
+.pin-icon { background: none; border: 0; } .pin-icon span { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); cursor: grab; }
+.items li { grid-template-columns: 1fr 118px; }
+.it-f.my-price { flex-direction: column; align-items: stretch; gap: 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; }
+.it-f.my-price span { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--ink); }
+.it-f.my-price input { font-size: 14px; padding: 8px; }
+.ol-head select.nudge { outline: 2px solid var(--accent); animation: pulse .3s 3; }

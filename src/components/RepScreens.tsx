@@ -1,5 +1,5 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
 import { createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
@@ -96,13 +96,19 @@ function FindShops() {
       .map((sh) => ({ sh, km: distanceM(center, sh.gps) / 1000, st: statusOf(sh.id) }))
       .filter(({ sh, km }) =>
         mode === 'name' ? !qq || `${sh.name} ${sh.owner}`.toLowerCase().includes(qq)
-        : mode === 'item' ? (!qq || (!!sku && shopSells(sh, sku))) && km < 15
+        : mode === 'item' ? !qq || (!!sku && shopSells(sh, sku))
         : km < 4 || (!!qq && sh.area.toLowerCase().includes(qq))
       )
       .sort((a, b) => a.km - b.km)
       .slice(0, 40);
   }, [shops, links, center, mode, q, sku]);
 
+  // Area: move the map to what was typed (shops' own areas first, else the free map search).
+  useEffect(() => {
+    if (mode !== 'area' || q.trim().length < 3) return;
+    const tm = setTimeout(() => search(), 700);
+    return () => clearTimeout(tm);
+  }, [q, mode]);
   const search = async () => {
     setMsg('');
     if (mode !== 'area' || !q.trim()) return;
@@ -125,6 +131,7 @@ function FindShops() {
   const pins: Pin[] = [
     ...results.map(({ sh, st }) => ({ id: sh.id, lat: sh.gps.lat, lng: sh.gps.lng, label: sh.name, kind: (st === 'connected' ? 'linked' : st === 'pending' ? 'pending' : 'other') as Pin['kind'] })),
     ...(me ? [{ id: 'me', lat: me.lat, lng: me.lng, label: 'You', kind: 'me' as const }] : []),
+    ...(mode === 'area' && center.label ? [{ id: 'area', lat: center.lat, lng: center.lng, label: center.label, kind: 'pin' as const }] : []),
   ];
 
   return (
