@@ -143,6 +143,9 @@ export function OrderList() {
           {d && d.status !== 'draft' && d.status !== 'shop_verified' && (
             <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}{d.receiptId ? ` · ${d.receiptId}` : ''}</span><HaanSteps d={d} /></div>
           )}
+          {d && d.ownerApproval?.reason.startsWith('Over') && !['committed', 'cancelled'].includes(d.status) && (
+            <div className="note small">⚠ {d.ownerApproval.status === 'approved' ? t('over_ok') : t('over_wait')}</div>
+          )}
           {d && ['owner_approval', 'disputed'].includes(d.status) && (
             <button className="link small" onClick={() => { cancelEntry(d.id, 'rep cancelled'); store.set((x) => { x.activeDraftId = undefined; }); }}>✕ Cancel this list</button>
           )}

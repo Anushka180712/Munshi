@@ -1,0 +1,43 @@
+# Munshi agent
+
+The agent is Gemini Live plus a tool router (`src/agent/agent.ts`). The model talks to the rep; every action goes through a declared tool that calls `src/backend/api.ts`.
+
+## Instructions (summary)
+
+Built per session from the logged-in rep, their malik's company and their linked shops. Key rules:
+
+- Speak short, in the rep's language. If interrupted, stop and listen.
+- "Kya kya hai?" → list **categories** only (biscuits, namkeen, atta…). "Atta hai kya?" → list brands with prices.
+- Ask for the quantity when it is missing. Peti and packet are both understood.
+- Never refuse an item that is not in the list: add it as a special request for the shopkeeper.
+- Credit limit is a heads-up only.
+- Every order goes to the malik first, then the shopkeeper.
+- Read the list back before sending. Send only on a clear "bhej do" / "send" / "confirm".
+
+## Tools
+
+| Tool | Calls | What it does |
+|---|---|---|
+| `find_shop` | `api.findShop` | Finds a linked shop by name, owner or area; uses the rep's GPS to break ties |
+| `my_shops` | `api.myShops` | Speaks the rep's linked shops |
+| `lookup_products` | `api.lookupProducts` | Matches spoken item names to SKUs |
+| `browse_catalog` | `api.browseCatalog` | Empty query → categories; with a query → brands and prices |
+| `prepare_entry` | `api.prepareEntry` | Builds or updates the draft (items, payment, next visit); returns totals and an over-credit warning |
+| `add_special_request` | `api.addSpecialRequest` | Adds an item that is not in the price list |
+| `request_shopkeeper_confirmation` | `api.sendOrder` | Sends the order: to the malik first (needs a malik), then on to the shop; then mutes the mic soon after |
+| `commit_entry` | `api.commitEntry` | Saves to the books, only after the two-sided yes |
+| `cancel_entry` | `api.cancelEntry` | Cancels the current draft |
+| `query_books` | `api.queryBooks` | Balance, last order, dues for a shop |
+| `plan_route` | `api.planRoute` | Orders the day's shops by distance and due visits |
+| `send_link_request` | `api.requestLink` | Asks a shop to connect with the rep |
+
+## Events back to the agent
+
+When something happens on another phone (malik approved, shop changed quantity, payment claimed), `api.ts` adds a `repEvents` entry. The rep's phone reads it and Munshi says it, for example "Shop ne 40 bola, chalega?".
+
+## Adding a tool
+
+1. Add the declaration to `toolDeclarations` in `agent.ts` (name, description, parameters).
+2. Add a `case` in the router that calls a function in `api.ts`. Keep the business rule in `api.ts`, not in the agent.
+3. Mention when to use it in the instructions, in one line.
+4. Test it with a typed message in the rep chat, then by voice.

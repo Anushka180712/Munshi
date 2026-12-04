@@ -838,3 +838,5 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .m-title strong .native { font-size: 13px; }
 .head-logout { padding: 5px 10px; font-size: 12px; min-height: 30px; }
 @media (max-width: 360px) { .head-logout span { display: none; } }
+
+.chip.over-limit, .screen .chip.over-limit { background: #c2412d; color: #fff; margin-left: 4px; }

@@ -377,7 +377,12 @@ function OrdersBoard() {
   const filter = filter0 ?? ((['pending', 'shop', 'unpaid', 'paid'] as const).find((k) => count(k)) || 'pending');
   const shown = orders.filter((d) => filter === 'pending' ? d.status === 'owner_approval' : filter === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : filter === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status));
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const approveSel = () => { sel.forEach((id) => ownerDecide(id, true)); setSel(new Set()); };
+  const isOver = (d: { shopId: string; newBalance: number }) => { const sh = s.shops.find((x) => x.id === d.shopId); return !!sh && d.newBalance > sh.creditLimit; };
+  const approveSel = () => {
+    const over = orders.filter((d) => sel.has(d.id) && isOver(d)).length;
+    if (over && !confirm(`${over} of ${sel.size} orders are above the shop's credit limit. Approve anyway?`)) return;
+    sel.forEach((id) => ownerDecide(id, true)); setSel(new Set());
+  };
   const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return (
     <>
@@ -401,7 +406,7 @@ function OrdersBoard() {
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
                   <div className="muted small">{rep(d.repId)} · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
-                <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></div>
+                <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
               {open === d.id && (
                 <div className="ob-detail">
@@ -416,7 +421,7 @@ function OrdersBoard() {
                     {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
                   </ul>
                   <OrderPay d={d} who="owner" />
-                  <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
+                  <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}${d.ownerApproval?.status === 'approved' && d.ownerApproval.at ? ` · approved by malik ${when(d.ownerApproval.at)}` : isP ? ' · needs your OK' : ''}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
                   {isP && ownerId && (
                     <div className="appr-actions">
                       <button className="btn ok" onClick={() => ownerDecide(d.id, true)}><Icon name="check" size={15} /> Approve & send to shop</button>

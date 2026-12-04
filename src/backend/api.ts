@@ -290,11 +290,13 @@ export function sendOrder(draftId: string) {
     x.orderTotal = sumItems(x.items);
     x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
     x.status = 'owner_approval';
-    x.ownerApproval = { reason: 'Order review', status: 'pending' };
+    const sh = st.shops.find((y) => y.id === x.shopId);
+    const over = !!sh && x.newBalance > sh.creditLimit;
+    x.ownerApproval = { reason: over ? `Over credit limit: balance ${inr(x.newBalance)}, limit ${inr(sh!.creditLimit)}` : 'Order review', status: 'pending' };
     x.updatedAt = Date.now();
   });
   log('approval', `Order sent to malik ${malik.name}`, { ok: true, detail: draftId });
-  return { ok: true, status: 'with_malik', malik: malik.name, message: `Sent to malik ${malik.name}. After the malik approves it goes to the shopkeeper's app automatically. Tell the rep in a few words. Do not send again.` };
+  return { ok: true, status: 'with_malik', malik: malik.name, over_credit_limit: store.get().drafts.find((y) => y.id === draftId)?.ownerApproval?.reason.startsWith('Over') || undefined, message: `Sent to malik ${malik.name}${store.get().drafts.find((y) => y.id === draftId)?.ownerApproval?.reason.startsWith('Over') ? ' for approval, because it is above the shop\'s credit limit' : ''}. After the malik approves it goes to the shopkeeper's app automatically. Tell the rep in a few words. Do not send again.` };
 }
 
 /** Malik approves (with any items he unticked removed) → goes on to the shopkeeper. Or rejects. */
