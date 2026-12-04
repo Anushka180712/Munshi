@@ -72,7 +72,7 @@ function MyTeam({ repId }: { repId: string }) {
         <p>⏳ {t('join_sent')} {who} · <button className="link" onClick={() => removeFromTeam(repId)}>{t('cancel')}</button></p>
       )}
       {owner && st === 'active' && (
-        <p>✓ {who}{owner.phone ? <span className="muted small"> · {owner.phone}</span> : null} · <button className="link small" onClick={() => { if (confirm(t('leave_team') + '?')) removeFromTeam(repId); }}>{t('leave_team')}</button></p>
+        <p>✓ {who}{owner.phone ? <span className="muted small"> · {owner.phone}</span> : null}{me?.joinedAt ? <span className="muted small"> · {t('joined_since')} {new Date(me.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span> : null} · <button className="link small" onClick={() => { if (confirm(t('leave_team') + '?')) removeFromTeam(repId); }}>{t('leave_team')}</button></p>
       )}
       {(!owner || !st) && (
         <>

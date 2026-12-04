@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
-import { PayCard } from './ShopApp';
+import { PayCard, OrderPay } from './ShopApp';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
@@ -292,7 +292,7 @@ function Owner() {
   const [err, setErr] = useState('');
   const approvals = s.drafts.filter((d) => d.status === 'owner_approval' && d.ownerApproval?.status === 'pending');
   const committed = s.drafts.filter((d) => d.status === 'committed' && (d.committedAt ?? d.updatedAt) >= new Date().setHours(0, 0, 0, 0));
-  const cash = committed.reduce((a, d) => a + d.payment.amount, 0);
+  const cash = committed.reduce((a, d) => a + d.payment.amount, 0) + s.payments.filter((p) => p.status === 'received' && (p.receivedAt || p.at) >= new Date().setHours(0, 0, 0, 0) && s.shops.some((x) => x.id === p.shopId)).reduce((a, p) => a + p.amount, 0);
   const sales = committed.reduce((a, d) => a + d.orderTotal, 0);
 
 
@@ -366,12 +366,16 @@ function OrdersBoard() {
   const ownerId = useContext(ScopeCtx);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'shop' | 'done'>('all');
+  const [filter0, setFilter] = useState<'pending' | 'shop' | 'unpaid' | 'paid' | null>(null);
+  useStore((x) => x.payments);
   const rep = (id?: string) => s.users.find((u) => u.id === id)?.name || '—';
   const shop = (id: string) => s.shops.find((x) => x.id === id);
   const orders = s.drafts.filter((d) => d.status !== 'draft').sort((a, b) => b.updatedAt - a.updatedAt);
   const pending = orders.filter((d) => d.status === 'owner_approval');
-  const shown = orders.filter((d) => filter === 'all' ? d.status !== 'cancelled' : filter === 'pending' ? d.status === 'owner_approval' : filter === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : ['committed', 'cancelled', 'disputed'].includes(d.status));
+  const paidOf = (d: (typeof orders)[number]) => orderPay(d).status === 'received';
+  const count = (k: 'pending' | 'shop' | 'unpaid' | 'paid') => orders.filter((d) => k === 'pending' ? d.status === 'owner_approval' : k === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : k === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status)).length;
+  const filter = filter0 ?? ((['pending', 'shop', 'unpaid', 'paid'] as const).find((k) => count(k)) || 'pending');
+  const shown = orders.filter((d) => filter === 'pending' ? d.status === 'owner_approval' : filter === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : filter === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status));
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const approveSel = () => { sel.forEach((id) => ownerDecide(id, true)); setSel(new Set()); };
   const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -380,7 +384,7 @@ function OrdersBoard() {
       <div className="ob-head">
         <h4>Orders from your team</h4>
         <div className="filters">
-          {([['all', 'All'], ['pending', `To approve${pending.length ? ` (${pending.length})` : ''}`], ['shop', 'At shop'], ['done', 'Done']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
+          {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
         </div>
       </div>
       {!!sel.size && ownerId && <button className="btn ok" onClick={approveSel}><Icon name="check" size={15} /> Approve {sel.size} selected</button>}
@@ -397,7 +401,7 @@ function OrdersBoard() {
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
                   <div className="muted small">{rep(d.repId)} · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
-                <div className="ob-amt"><b>{inr(d.orderTotal)}</b><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></div>
+                <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></div>
               </div>
               {open === d.id && (
                 <div className="ob-detail">
@@ -411,6 +415,7 @@ function OrdersBoard() {
                     {d.messages?.map((m) => <li key={m.id}><span>💬 <b>{m.from === 'shop' ? sh?.owner || 'Shop' : m.from === 'malik' ? 'You' : rep(d.repId)}:</b> {m.text}</span></li>)}
                     {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
                   </ul>
+                  <OrderPay d={d} who="owner" />
                   <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
                   {isP && ownerId && (
                     <div className="appr-actions">
@@ -515,7 +520,7 @@ function Team() {
         return (
           <div key={r.id} className={`rep-card ${isInv(r) ? 'invited' : ''}`}>
             <div className="rep-top">
-              <div><b>{r.name}</b> <span className="muted small">{r.phone || r.email}</span></div>
+              <div><b>{r.name}</b> <span className="muted small">{r.phone || r.email}{r.joinedAt && r.teamStatus === 'active' && r.ownerId === ownerId ? ` · joined ${new Date(r.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span></div>
               {isInv(r) ? <span className="row-btns"><span className="chip">Invite sent</span>{ownerId && <button className="link small" onClick={() => cancelInvite(r.id, ownerId)}>Cancel</button>}</span>
                 : r.teamStatus === 'requested' ? <span className="row-btns"><span className="chip">Wants to join</span>{ownerId && <><button className="btn ok" onClick={() => answerJoin(r.id, true)}>Accept</button><button className="btn" onClick={() => answerJoin(r.id, false)}>Deny</button></>}</span>
                 : <span className="chip ok">Active</span>}
@@ -579,4 +584,11 @@ function People() {
       <table><tbody>{s.links.map((l) => <tr key={l.id}><td>{userName(l.repId)}</td><td>↔ {shopName(l.shopId)}</td><td>{l.status}</td></tr>)}</tbody></table>
     </div>
   );
+}
+
+function PaidTag({ d }: { d: State['drafts'][number] }) {
+  useStore((s) => s.payments);
+  const p = orderPay(d);
+  if (!p.due && !p.payment) return null;
+  return <span className={`chip ${p.status === 'received' ? 'ok' : ''}`}>{p.status === 'received' ? '✓ Paid' : p.status === 'claimed' ? 'Shop paid?' : 'Unpaid'}</span>;
 }

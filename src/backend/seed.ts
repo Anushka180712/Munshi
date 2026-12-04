@@ -26,6 +26,8 @@ export type User = { id: string; role: Role; name: string; phone?: string; email
   ownerId?: string; teamStatus?: 'invited' | 'requested' | 'active'; company?: string;
   /** Maliks who invited this rep and are waiting for an answer (a rep can have several invites, joins one). */
   invites?: string[];
+  /** When the rep joined the current malik's team. */
+  joinedAt?: number;
   /** UPI ID that collections go to (malik's, or the rep's own if independent). */
   upiId?: string };
 

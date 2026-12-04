@@ -110,7 +110,7 @@ export type State = {
   /** Short voice notes (opus, base64) attached to order chats. */
   voiceNotes: { id: string; at: number; mime: string; b64: string }[];
   /** Payments: shopkeeper says "paisa diya", rep confirms "mil gaya" (or the rep records it directly). */
-  payments: { id: string; shopId: string; amount: number; mode: 'cash' | 'upi' | 'cheque'; status: 'claimed' | 'received'; at: number; by: 'shop' | 'rep'; repId?: string; receivedAt?: number; updatedAt?: number }[];
+  payments: { id: string; shopId: string; amount: number; mode: 'cash' | 'upi' | 'cheque'; status: 'claimed' | 'received'; at: number; by: 'shop' | 'rep' | 'malik'; repId?: string; receivedAt?: number; updatedAt?: number; /** the order this money is for */ draftId?: string }[];
   // ── this device only ──
   session?: Session;
   settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { receivePayment, upiLinkFor, claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, applyShopNote, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { receivePayment, upiLinkFor, claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, upiPayee, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -299,7 +299,7 @@ function OrderRow({ d }: { d: Draft }) {
         <span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span>
       </div>
       <div className="or-sub">{inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
-      {d.confirmation && <div className={`or-stamp ${d.confirmation.verified ? 'ok' : 'bad'}`}>{d.confirmation.verified ? '✓ Do-taraf haan' : '✗'} · {d.confirmation.reason}</div>}
+      <OrderPay d={d} who="shop" />
     </div>
   );
 }
@@ -563,6 +563,70 @@ export function PayCard({ userId, shopIds }: { userId: string; shopIds: string[]
           ))}
         </>
       )}
+    </div>
+  );
+}
+
+/** Pay one saved order. Shopkeeper: "Pay ₹X" opens the UPI screen. Rep / malik: QR for that amount + "Received". */
+export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }) {
+  const t = useT();
+  useStore((s) => s.payments); // re-render when a payment changes
+  const [upi, setUpi] = useState(false);
+  const [qr, setQr] = useState(false);
+  if (d.status !== 'committed') return null;
+  const { due, status, payment } = orderPay(d);
+  const amt = payment?.amount ?? due;
+  if (!amt) return null;
+  const link = upiLink(amt, d.receiptId || d.id, d.repId);
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid')} {inr(amt)}</div>;
+  if (status === 'claimed') return (
+    <div className="pay-line claimed" onClick={stop}>
+      <span>⏳ {who === 'shop' ? t('paid_wait') : `${t('shop_says_paid')} ${inr(amt)}`}</span>
+      {who !== 'shop' && <button className="btn-a ok sm" onClick={() => receivePayment(d.shopId, amt, payment!.mode, who === 'rep' ? d.repId : undefined, payment!.id)}>✓ {t('confirm_receipt')}</button>}
+    </div>
+  );
+  return (
+    <div className="pay-line" onClick={stop}>
+      <span>{t('due')} <b>{inr(amt)}</b></span>
+      {who === 'shop'
+        ? <button className="btn-a ok sm" onClick={() => setUpi(true)}>{t('pay_btn')} {inr(amt)}</button>
+        : <span className="row-btns">
+            <button className="btn-a sm" onClick={() => setQr(!qr)}>QR</button>
+            <button className="btn-a ok sm" onClick={() => receivePayment(d.shopId, amt, 'cash', who === 'rep' ? d.repId : undefined, undefined, d.id)}>✓ {t('got_money')}</button>
+          </span>}
+      {qr && <div className="pay-qr">{link ? <UpiQr link={link} /> : <UpiQr link={`upi://pay?pa=demo@upi&pn=Munshi&am=${amt}&cu=INR`} />}<span className="muted small">{link ? '' : t('no_upi')}</span></div>}
+      {upi && <MockUpi d={d} amount={amt} link={link} onClose={() => setUpi(false)} />}
+    </div>
+  );
+}
+
+/** Prototype UPI screen: shows who gets the money, a QR, "Open UPI app", and a demo Pay button. */
+function MockUpi({ d, amount, link, onClose }: { d: Draft; amount: number; link: string; onClose: () => void }) {
+  const t = useT();
+  const payee = upiPayee(d.repId);
+  const [step, setStep] = useState<'pay' | 'busy' | 'done'>('pay');
+  const pay = () => {
+    setStep('busy');
+    setTimeout(() => { claimPayment(d.shopId, amount, 'upi', d.id); setStep('done'); setTimeout(onClose, 1400); }, 1200);
+  };
+  return (
+    <div className="upi-overlay" role="dialog" aria-label="UPI payment" onClick={onClose}>
+      <div className="upi-sheet" onClick={(e) => e.stopPropagation()}>
+        {step === 'done' ? (
+          <div className="upi-done">✓<b>{t('payment_sent')}</b><span>{inr(amount)}</span></div>
+        ) : (
+          <>
+            <div className="upi-h">UPI</div>
+            <div className="upi-to">{t('paying_to')} <b>{payee?.name || 'Malik'}</b><span>{payee?.id || 'demo@upi'}</span></div>
+            <div className="upi-amt">{inr(amount)}</div>
+            <UpiQr link={link || `upi://pay?pa=demo@upi&pn=Munshi&am=${amount}&cu=INR`} />
+            {link && <a className="btn-a" href={link}>{t('open_upi_app')}</a>}
+            <button className="btn-a ok big" disabled={step === 'busy'} onClick={pay}>{step === 'busy' ? '…' : `${t('pay_btn')} ${inr(amount)}`}</button>
+            <button className="link small" onClick={onClose}>{t('cancel')}</button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

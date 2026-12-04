@@ -780,3 +780,61 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .claim-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 
 .head-logout { padding: 6px 12px; font-size: 12.5px; color: var(--ledgerRed); border-color: color-mix(in srgb, var(--ledgerRed) 30%, transparent); }
+
+.pay-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13.5px; }
+.pay-line.paid { color: var(--success); font-weight: 700; }
+.pay-line.claimed { color: var(--accentDeep); }
+.pay-qr { width: 100%; display: grid; justify-items: center; gap: 4px; }
+.pay-qr .upi-qr { width: 170px; }
+.upi-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(20,19,42,.45); display: grid; align-items: end; justify-items: center; }
+.upi-sheet { width: 100%; max-width: 480px; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; justify-items: center; text-align: center; animation: rise .2s ease; }
+.upi-h { font-weight: 800; letter-spacing: .12em; color: #5f259f; }
+.upi-to { display: grid; font-size: 14px; } .upi-to span { font-size: 12px; color: var(--inkSoft); }
+.upi-amt { font-family: var(--font-display); font-size: 34px; font-weight: 700; }
+.upi-sheet .upi-qr { width: 170px; }
+.upi-sheet .btn-a { width: 100%; justify-content: center; text-decoration: none; }
+.upi-done { display: grid; gap: 4px; padding: 30px 0; font-size: 44px; color: var(--success); } .upi-done b { font-size: 18px; color: var(--ink); } .upi-done span { font-size: 15px; color: var(--inkSoft); }
+
+/* ═════ Rajasthani touch: warm marigold / terracotta / indigo, light bandhani dots and a leheriya stripe ═════ */
+:root { --terracotta: #b5523b; --marigold: #e8871e; --indigo: #1d1b3a; --sand: #fbf4e6;
+  --leheriya: repeating-linear-gradient(135deg, #e8871e 0 6px, #b5523b 6px 12px, #1d1b3a 12px 14px, #f2c14e 14px 20px); }
+.m-app { --scr: var(--sand); }
+.m-head { background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--marigold) 22%, transparent) 1.2px, transparent 1.6px) 0 0 / 14px 14px,
+    #fffaf0; border-bottom: 0; position: relative; }
+.m-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--leheriya); opacity: .85; }
+.m-title strong { color: var(--indigo); letter-spacing: -.01em; }
+.m-title .native { color: var(--terracotta); }
+.m-body .screen.pad { gap: 12px; }
+.card { border-radius: 16px; border: 1px solid color-mix(in srgb, var(--indigo) 10%, transparent); box-shadow: 0 1px 0 color-mix(in srgb, var(--indigo) 6%, transparent), 0 10px 24px -20px var(--indigo); }
+.card-h { color: var(--indigo); font-size: 14px; letter-spacing: .01em; }
+.sec-h { color: var(--indigo); display: flex; align-items: center; gap: 8px; }
+.sec-h::before { content: ''; width: 14px; height: 14px; flex: none; background: var(--marigold); clip-path: polygon(50% 0, 61% 35%, 100% 50%, 61% 65%, 50% 100%, 39% 65%, 0 50%, 39% 35%); }
+/* boxed, tactile buttons */
+.btn-a { min-height: 42px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--indigo) 16%, transparent); box-shadow: 0 2px 0 color-mix(in srgb, var(--indigo) 12%, transparent); padding: 9px 14px; letter-spacing: .01em; }
+.btn-a.sm { min-height: 34px; padding: 6px 11px; font-size: 12.5px; }
+.btn-a.ok { background: linear-gradient(180deg, #23a066, #1c8452); box-shadow: 0 2px 0 #14603b; }
+.btn-a.primary, .btn.primary { background: linear-gradient(180deg, #f09a37, var(--marigold)); color: #2b1700; border-color: transparent; box-shadow: 0 2px 0 var(--accentDeep); }
+.btn-a:not(:disabled):active, .btn:not(:disabled):active { transform: translateY(1px); box-shadow: none; }
+.btn-a:disabled { opacity: .5; box-shadow: none; }
+/* segmented filters */
+.filters button { border-radius: 10px; border: 1.5px solid color-mix(in srgb, var(--indigo) 14%, transparent); background: #fff; font-weight: 700; padding: 7px 12px; }
+.filters button.on { background: var(--indigo); color: #fff; border-color: var(--indigo); box-shadow: inset 0 -3px 0 var(--marigold); }
+/* bottom bar */
+.m-nav { background: #fffaf0; border-top: 1px solid color-mix(in srgb, var(--indigo) 10%, transparent); }
+.m-nav button.on { color: var(--terracotta); background: color-mix(in srgb, var(--marigold) 16%, transparent); border-radius: 12px; }
+.nav-badge { background: var(--terracotta) !important; }
+/* inputs */
+.m-app input:not([type=checkbox]):not([type=range]), .m-app select, .m-app textarea { border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--indigo) 14%, transparent); background: #fff; }
+.m-app input:focus, .m-app select:focus, .m-app textarea:focus { outline: 2px solid color-mix(in srgb, var(--marigold) 60%, transparent); outline-offset: 1px; }
+/* login: welcoming, with a jharokha-like arch around the role cards */
+.login .roles button { border-radius: 18px 18px 14px 14px; border: 1.5px solid color-mix(in srgb, var(--indigo) 12%, transparent); box-shadow: 0 3px 0 color-mix(in srgb, var(--marigold) 45%, transparent); }
+.login .roles button:active { transform: translateY(2px); box-shadow: none; }
+.login h1 { color: var(--indigo); }
+.login h1 .native { color: var(--terracotta); }
+.chip.ok, .chip-l.connected { background: #1f8a5b1f; color: #17724a; }
+
+.m-title strong { font-size: 17px; display: flex; align-items: baseline; gap: 5px; }
+.m-title strong .native { font-size: 13px; }
+.head-logout { padding: 5px 10px; font-size: 12px; min-height: 30px; }
+@media (max-width: 360px) { .head-logout span { display: none; } }

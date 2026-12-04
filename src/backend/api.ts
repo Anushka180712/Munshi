@@ -827,13 +827,13 @@ export function inviteRep(ownerId: string, idText: string, name?: string) {
 }
 /** Malik answers a rep's join request (ownerId already set on the rep). */
 export function respondTeam(repId: string, accept: boolean) {
-  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; if (accept) { u.teamStatus = 'active'; u.invites = []; } else { u.ownerId = undefined; u.teamStatus = undefined; } });
+  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; if (accept) { u.teamStatus = 'active'; u.invites = []; u.joinedAt = Date.now(); } else { u.ownerId = undefined; u.teamStatus = undefined; } });
 }
 /** Rep answers one malik's invite. Accepting joins that team and clears the other invites. */
 export function answerInvite(repId: string, ownerId: string, accept: boolean) {
   store.set((s) => {
     const u = s.users.find((x) => x.id === repId)!;
-    if (accept) { u.ownerId = ownerId; u.teamStatus = 'active'; u.invites = []; }
+    if (accept) { u.ownerId = ownerId; u.teamStatus = 'active'; u.invites = []; u.joinedAt = Date.now(); }
     else u.invites = (u.invites || []).filter((o) => o !== ownerId);
   });
 }
@@ -982,11 +982,18 @@ function writePayment(shopId: string, amount: number, mode: string, ref: string)
     st.ledger.push({ id: ref + '-P', shopId, at: Date.now(), type: 'payment', amount, mode, balanceAfter: sh.balance, ref });
   });
 }
+/** Money still due on one saved order, and whether it was paid. */
+export function orderPay(d: Draft) {
+  const s = store.get();
+  const due = Math.max(0, d.orderTotal - d.payment.amount);
+  const p = [...s.payments].reverse().find((x) => x.draftId === d.id);
+  return { due, status: (p?.status ?? (due === 0 ? 'received' : 'unpaid')) as 'unpaid' | 'claimed' | 'received', payment: p };
+}
 /** Shopkeeper: "maine paisa diya". Waits for the rep's "mil gaya". */
-export function claimPayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque') {
+export function claimPayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', draftId?: string) {
   if (!(amount > 0)) return { ok: false, error: 'Enter the amount' };
   const id = store.nextId('PAY');
-  store.set((st) => { st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'claimed', at: Date.now(), by: 'shop' }); });
+  store.set((st) => { st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'claimed', at: Date.now(), by: 'shop', draftId }); });
   const reps = store.get().links.filter((l) => l.shopId === shopId && l.status === 'connected').map((l) => l.repId);
   const sh = store.get().shops.find((x) => x.id === shopId)!;
   reps.forEach((r) => notifyRep(`[EVENT] ${sh.name} says they paid ${inr(amount)} by ${mode}. Ask the rep in one short line to confirm it in the Shops tab once received.`, r));
@@ -994,13 +1001,13 @@ export function claimPayment(shopId: string, amount: number, mode: 'cash' | 'upi
   return { ok: true };
 }
 /** Rep: "paisa mil gaya" — confirms a shopkeeper's claim, or records money collected (cash or UPI QR). */
-export function receivePayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', repId?: string, claimId?: string) {
+export function receivePayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', repId?: string, claimId?: string, draftId?: string) {
   if (!(amount > 0)) return { ok: false, error: 'Enter the amount' };
   const id = claimId || store.nextId('PAY');
   store.set((st) => {
     const c = st.payments.find((p) => p.id === id);
     if (c) { c.status = 'received'; c.receivedAt = Date.now(); c.repId = repId; }
-    else st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'received', at: Date.now(), by: 'rep', repId, receivedAt: Date.now() });
+    else st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'received', at: Date.now(), by: repId ? 'rep' : 'malik', repId, receivedAt: Date.now(), draftId });
   });
   writePayment(shopId, Math.round(amount), mode, id);
   log('backend', `Payment received ${inr(amount)} ${mode}`, { ok: true, detail: store.get().shops.find((x) => x.id === shopId)?.name });

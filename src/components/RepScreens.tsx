@@ -1,13 +1,13 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
-import { receivePayment, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import { orderPay, receivePayment, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
 import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
-import { UpiQr, PayCard } from './ShopApp';
+import { UpiQr, PayCard, OrderPay } from './ShopApp';
 
 const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' ? s.userId : ''; };
 
@@ -244,10 +244,24 @@ export function RepOrders() {
   const drafts = useStore((s) => [...s.drafts].reverse().filter((d) => !rep || d.repId === rep));
   const shops = useStore((s) => s.shops);
   const [open, setOpen] = useState<string | null>(null);
+  const [tab0, setTab] = useState<'open' | 'unpaid' | 'paid' | null>(null);
+  useStore((s) => s.payments);
+  const groups = { open: [] as typeof drafts, unpaid: [] as typeof drafts, paid: [] as typeof drafts };
+  drafts.forEach((d) => {
+    if (d.status === 'draft') return;
+    if (d.status === 'committed') (orderPay(d).status === 'received' ? groups.paid : groups.unpaid).push(d);
+    else if (d.status === 'cancelled' || d.status === 'disputed') groups.paid.push(d);
+    else groups.open.push(d);
+  });
+  const tab = tab0 ?? ((['open', 'unpaid', 'paid'] as const).find((k) => groups[k].length) || 'open');
   return (
     <div className="screen pad">
       {!drafts.length && <div className="empty-card">{t('no_orders')}</div>}
-      {drafts.map((d) => (
+      <div className="filters">
+        {(['open', 'unpaid', 'paid'] as const).map((k) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(k === 'open' ? 'in_progress' : k === 'unpaid' ? 'pending_pay' : 'paid_past')} · {groups[k].length}</button>)}
+      </div>
+      {!!drafts.length && !groups[tab].length && <div className="empty-card">{t('nothing_here')}</div>}
+      {groups[tab].map((d) => (
         <div key={d.id} className={`card order-row st-${d.status}`} onClick={() => setOpen(open === d.id ? null : d.id)}>
           <div className="or-top">
             <b>{shops.find((x) => x.id === d.shopId)?.name}</b>
@@ -255,6 +269,7 @@ export function RepOrders() {
           </div>
           <div className="or-sub">{d.id} · {inr(d.orderTotal)}{d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode}` : ''} · {time(d.updatedAt)}</div>
           <HaanSteps d={d} />
+          <OrderPay d={d} who="rep" />
           {open === d.id && <DraftLines d={d} compact />}
         </div>
       ))}
