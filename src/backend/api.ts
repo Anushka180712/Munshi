@@ -966,9 +966,22 @@ export function setRepTick(draftId: string, sku: string, on: boolean) {
 }
 
 /** Rep accepts the shopkeeper's changes → saved to the books. */
-export async function repFinalApprove(draftId: string) {
-  log('confirm', 'Rep gave the final OK', { ok: true, detail: draftId });
-  return commitEntry(draftId);
+export async function repFinalApprove(draftId: string, by: 'rep' | 'malik' = 'rep') {
+  const d = store.get().drafts.find((y) => y.id === draftId);
+  if (!d || d.status !== 'shop_verified') return { ok: false };
+  log('confirm', by === 'malik' ? 'Malik gave the final OK' : 'Rep gave the final OK', { ok: true, detail: draftId });
+  const r = await commitEntry(draftId);
+  if (by === 'malik') notifyRep(`The malik accepted the shopkeeper's changes for ${draftId}; the order is saved. Tell the rep in a few words.`, d.repId);
+  return r;
+}
+
+/** Rep or malik says no to the shopkeeper's changes: the order is cancelled. */
+export function rejectShopChanges(draftId: string, by: 'rep' | 'malik') {
+  const d = store.get().drafts.find((y) => y.id === draftId);
+  if (!d || d.status !== 'shop_verified') return { ok: false };
+  cancelEntry(draftId, `${by} cancelled after shopkeeper changes`);
+  if (by === 'malik') notifyRep(`The malik cancelled ${draftId} after the shopkeeper's changes. Tell the rep in a few words.`, d.repId);
+  return { ok: true };
 }
 
 /** Rep wants to change the list after the shopkeeper's check → back to editing. */

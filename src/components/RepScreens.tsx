@@ -1,7 +1,7 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
-import { orderPay, receivePayment, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import { orderPay, receivePayment, repFinalApprove, rejectShopChanges, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
@@ -269,6 +269,12 @@ export function RepOrders() {
           </div>
           <div className="or-sub">{d.id} · {inr(d.orderTotal)}{d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode}` : ''} · {time(d.updatedAt)}</div>
           <HaanSteps d={d} />
+          {d.status === 'shop_verified' && (
+            <div className="row-btns" onClick={(e) => e.stopPropagation()}>
+              <button className="btn-a ok" onClick={() => repFinalApprove(d.id)}><Icon name="check" size={15} /> {t('ok_with_changes')} · {inr(d.orderTotal)}</button>
+              <button className="btn-a" onClick={() => { if (confirm(t('cancel_order') + '?')) rejectShopChanges(d.id, 'rep'); }}>✕ {t('cancel_order')}</button>
+            </div>
+          )}
           <OrderPay d={d} who="rep" />
           {open === d.id && <DraftLines d={d} compact />}
         </div>

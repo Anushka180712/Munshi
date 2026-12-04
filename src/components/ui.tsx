@@ -44,7 +44,7 @@ export const STATUS_LABEL: Record<Draft['status'], string> = {
   draft: 'Writing the list',
   owner_approval: 'To approve',
   awaiting_shopkeeper: 'Waiting for shopkeeper',
-  shop_verified: 'Shopkeeper checked — your final OK',
+  shop_verified: 'Shop changed it — final OK needed',
   confirmed: 'Shopkeeper confirmed',
   disputed: 'Not verified',
   committed: 'Saved to books',

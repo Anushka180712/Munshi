@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
+import { ownerDecide, repFinalApprove, rejectShopChanges, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { PayCard, OrderPay } from './ShopApp';
@@ -408,6 +408,12 @@ function OrdersBoard() {
                 </div>
                 <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
+              {d.status === 'shop_verified' && ownerId && (
+                <div className="appr-actions">
+                  <button className="btn ok" onClick={() => repFinalApprove(d.id, 'malik')}><Icon name="check" size={15} /> OK, chalega · {inr(d.orderTotal)}</button>
+                  <button className="btn" onClick={() => { if (confirm('Cancel this order?')) rejectShopChanges(d.id, 'malik'); }}><Icon name="x" size={15} /> Cancel order</button>
+                </div>
+              )}
               {open === d.id && (
                 <div className="ob-detail">
                   <ul>
