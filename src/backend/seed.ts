@@ -21,10 +21,14 @@ export type Shop = {
 };
 
 export type Role = 'rep' | 'shop' | 'owner' | 'admin';
-export type User = { id: string; role: Role; name: string; phone?: string; email?: string; shopId?: string; createdAt: number; updatedAt?: number };
+export type User = { id: string; role: Role; name: string; phone?: string; email?: string; shopId?: string; createdAt: number; updatedAt?: number;
+  /** Reps: the owner (malik) whose team they are in. teamStatus 'invited' until the rep accepts. */
+  ownerId?: string; teamStatus?: 'invited' | 'active'; company?: string };
 
 /** A rep ↔ shop connection. Both sides must say yes before orders can flow. */
-export type Link = { id: string; repId: string; shopId: string; status: 'pending' | 'connected' | 'denied' | 'blocked' | 'removed'; requestedBy: 'rep' | 'shop'; at: number; updatedAt?: number };
+export type Link = { id: string; repId: string; shopId: string; status: 'pending' | 'connected' | 'denied' | 'blocked' | 'removed'; requestedBy: 'rep' | 'shop'; at: number; updatedAt?: number;
+  /** Where the rep was when they sent the request (shown to the shopkeeper). */
+  from?: { lat: number; lng: number; label?: string } };
 
 export type Product = {
   sku: string;
@@ -63,9 +67,10 @@ export const PRODUCTS: Product[] = [
 ];
 
 export const USERS: User[] = [
-  { id: 'U-O1', role: 'owner', name: 'Agarwal ji', phone: '9000000009', email: 'owner@demo.in', createdAt: 0 },
-  { id: 'U-R1', role: 'rep', name: 'Ramesh', phone: '9000000001', email: 'ramesh@demo.in', createdAt: 0 },
-  { id: 'U-R2', role: 'rep', name: 'Suresh', phone: '9000000002', email: 'suresh@demo.in', createdAt: 0 },
+  { id: 'U-O1', role: 'owner', name: 'Agarwal ji', phone: '9000000009', email: 'owner@demo.in', company: 'Shree Ganesh Distributors', createdAt: 0 },
+  { id: 'U-R1', role: 'rep', name: 'Ramesh', phone: '9000000001', email: 'ramesh@demo.in', ownerId: 'U-O1', teamStatus: 'active', createdAt: 0 },
+  { id: 'U-R2', role: 'rep', name: 'Suresh', phone: '9000000002', email: 'suresh@demo.in', ownerId: 'U-O1', teamStatus: 'active', createdAt: 0 },
+  { id: 'U-R3', role: 'rep', name: 'Vikas', phone: '9000000003', email: 'vikas@demo.in', createdAt: 0 },
   ...SHOPS.map((s): User => ({ id: 'U-' + s.id, role: 'shop', name: s.owner, phone: s.phone, shopId: s.id, createdAt: 0 })),
 ];
 

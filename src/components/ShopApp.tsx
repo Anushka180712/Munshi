@@ -6,6 +6,7 @@ import { useStore, store, log, metric, inr, type Draft } from '../backend/store'
 import { recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink } from './MapView';
+import { distanceM } from '../backend/api';
 import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
 import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
 import { live } from '../lib/live';
@@ -57,16 +58,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
         <button className="card pin-nudge" onClick={onPin}>📍 {t('pin_hint')} →</button>
       )}
       {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
-      {requests.map((l) => (
-        <div key={l.id} className="card connect">
-          <div className="card-h"><Icon name="user" size={16} /> <b>{repName(l.repId)}</b>&nbsp;{t('wants_link')}</div>
-          <div className="row-btns">
-            <button className="btn-a ok" onClick={() => respondLink(l.id, 'connected')}><Icon name="check" size={15} /> {t('accept')}</button>
-            <button className="btn-a" onClick={() => respondLink(l.id, 'denied')}><Icon name="x" size={15} /> {t('deny')}</button>
-            <button className="btn-a danger" onClick={() => respondLink(l.id, 'blocked')}>⛔ {t('block')}</button>
-          </div>
-        </div>
-      ))}
+      {requests.map((l) => <LinkRequest key={l.id} linkId={l.id} shopId={shopId} />)}
 
       {writing.map((d) => (
         <div key={d.id} className="card writing" aria-live="polite">
@@ -79,10 +71,42 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       {!open.length && <div className="empty-card">{t('nothing_waiting')}</div>}
       {open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} repName={repName(d.repId)} />)}
 
-      {!vp && <VoiceSetup shopId={shopId} />}
 
       {recent.length > 0 && <h3 className="sec-h">{t('orders')}</h3>}
       {recent.map((d) => <OrderRow key={d.id} d={d} />)}
+    </div>
+  );
+}
+
+/** A rep asks to link: who they are, whose team, their phone, and where they sent it from. */
+function LinkRequest({ linkId, shopId }: { linkId: string; shopId: string }) {
+  const t = useT();
+  const l = useStore((s) => s.links.find((x) => x.id === linkId))!;
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const rep = useStore((s) => s.users.find((u) => u.id === l.repId));
+  const owner = useStore((s) => s.users.find((u) => u.id === rep?.ownerId && rep?.teamStatus === 'active'));
+  const [map, setMap] = useState(false);
+  const km = l.from ? distanceM(l.from, shop.gps) / 1000 : null;
+  return (
+    <div className="card connect">
+      <div className="card-h"><Icon name="user" size={16} /> <b>{rep?.name || 'Rep'}</b>&nbsp;{t('wants_link')}</div>
+      <ul className="req-facts">
+        <li>🏢 {owner ? `${owner.company || owner.name} (${owner.name})` : t('no_team')}</li>
+        {rep?.phone && <li>📞 <a href={`tel:+91${rep.phone}`}>+91 {rep.phone.slice(0, 5)} {rep.phone.slice(5)}</a></li>}
+        {!rep?.phone && rep?.email && <li>✉️ {rep.email}</li>}
+        {l.from && km != null && (
+          <li>📍 {t('requested_from')}: {km < 0.2 ? t('from_shop') : `${km.toFixed(1)} ${t('km_away')}`}{l.from.label ? ` (${l.from.label})` : ''} · <button className="link" onClick={() => setMap(!map)}>{map ? '▾' : 'Map ▸'}</button></li>
+        )}
+        <li className="muted">{time(l.at)}</li>
+      </ul>
+      {map && l.from && (
+        <MapView center={l.from} zoom={13} height={150} pins={[{ id: 'shop', lat: shop.gps.lat, lng: shop.gps.lng, label: shop.name, kind: 'linked' }, { id: 'rep', lat: l.from.lat, lng: l.from.lng, label: rep?.name || 'Rep', kind: 'me' }]} />
+      )}
+      <div className="row-btns">
+        <button className="btn-a ok" onClick={() => respondLink(l.id, 'connected')}><Icon name="check" size={15} /> {t('accept')}</button>
+        <button className="btn-a" onClick={() => respondLink(l.id, 'denied')}><Icon name="x" size={15} /> {t('deny')}</button>
+        <button className="btn-a danger" onClick={() => respondLink(l.id, 'blocked')}>⛔ {t('block')}</button>
+      </div>
     </div>
   );
 }

@@ -217,7 +217,7 @@ export function Login() {
           )}
           {mode === 'login' && (
             <p className="muted small">
-              Demo: {role === 'rep' ? 'Ramesh 90000 00001 · Suresh 90000 00002' : role === 'shop' ? 'Sharma 98230 41231 · Gupta 99220 73453 · Deshmukh 93730 11457' : 'Agarwal ji 90000 00009'}
+              Demo: {role === 'rep' ? 'Ramesh 90000 00001 · Suresh 90000 00002 · Vikas 90000 00003' : role === 'shop' ? 'Sharma 98230 41231 · Gupta 99220 73453 · Deshmukh 93730 11457' : 'Agarwal ji 90000 00009'}
             </p>
           )}
         </form>

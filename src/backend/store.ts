@@ -112,10 +112,12 @@ export type State = {
   activeDraftId?: string;
   focusShopId?: string;
   noise?: { floorDb: number; level: 'quiet' | 'normal' | 'noisy' | 'very-noisy' };
+  /** This phone's last known GPS (asked once, not tracked). */
+  myGps?: { lat: number; lng: number; at: number };
   syncStatus?: 'local' | 'connecting' | 'live' | 'error';
 };
 
-export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus'] as const;
+export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus', 'myGps'] as const;
 export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 

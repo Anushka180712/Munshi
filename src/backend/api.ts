@@ -617,7 +617,9 @@ export function requestLink(repId: string, shopId: string, by: 'rep' | 'shop' = 
   if (cur?.status === 'connected') return { ok: true, status: 'connected' as const };
   // If the other side already asked, this request completes the handshake.
   const status: Link['status'] = cur?.status === 'pending' && cur.requestedBy !== by ? 'connected' : 'pending';
-  const link: Link = { id: `${repId}~${shopId}`, repId, shopId, status, requestedBy: status === 'connected' ? cur!.requestedBy : by, at: Date.now() };
+  const g = s.myGps;
+  const from = by === 'rep' ? (g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng, label: 'approx.' }) : cur?.from;
+  const link: Link = { id: `${repId}~${shopId}`, repId, shopId, status, requestedBy: status === 'connected' ? cur!.requestedBy : by, at: Date.now(), from };
   store.set((st) => {
     const i = st.links.findIndex((l) => l.id === link.id);
     if (i >= 0) st.links[i] = link; else st.links.push(link);
@@ -701,3 +703,29 @@ export function seedDemoShopsAround(c: { lat: number; lng: number }) {
   });
   return made;
 }
+
+// ───────────────────────── owner ↔ rep team ─────────────────────────
+/** Owner adds a rep by phone/email. Existing rep gets an invite to accept; a new number gets a ready account. */
+export function inviteRep(ownerId: string, idText: string, name?: string) {
+  const st = store.get();
+  const isEmail = idText.includes('@');
+  const key = isEmail ? idText.trim().toLowerCase() : normPhone(idText);
+  if (!isEmail && key.length !== 10) return { ok: false, error: 'Enter a 10-digit mobile number or an email' };
+  const u = st.users.find((x) => x.role === 'rep' && (isEmail ? x.email?.toLowerCase() === key : x.phone === key));
+  if (u && u.ownerId && u.ownerId !== ownerId && u.teamStatus === 'active') return { ok: false, error: `${u.name} is already in another team` };
+  if (u?.ownerId === ownerId && u.teamStatus === 'active') return { ok: true, user: u, already: true };
+  store.set((s) => {
+    if (u) { const x = s.users.find((y) => y.id === u.id)!; x.ownerId = ownerId; x.teamStatus = 'invited'; }
+    else s.users.push({ id: store.nextId('U'), role: 'rep', name: name?.trim() || 'New rep', createdAt: Date.now(), ownerId, teamStatus: 'invited', ...(isEmail ? { email: key } : { phone: key }) });
+  });
+  log('approval', `Team invite sent`, { detail: `${name || key}`, ok: true });
+  return { ok: true };
+}
+export function respondTeam(repId: string, accept: boolean) {
+  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; if (accept) u.teamStatus = 'active'; else { u.ownerId = undefined; u.teamStatus = undefined; } });
+}
+export function removeFromTeam(repId: string) {
+  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = undefined; u.teamStatus = undefined; });
+}
+/** Reps in this owner's team (active). */
+export const teamOf = (ownerId: string) => store.get().users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active');

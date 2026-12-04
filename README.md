@@ -41,7 +41,7 @@ Only then are the order, payment, next visit and receipt written to the books �
 - **First page**: pick your language, set the **text size slider**, then *Sales rep · Dukaandaar · Malik*. **Sign up / Log in** with mobile number or email + OTP (in the prototype the OTP is shown on screen and filled in automatically, so it never blocks anyone).
 - **Sales rep**: Munshi voice screen with the live order list · Shops (my shops + find shops) · Orders · Me.
 - **Dukaandaar**: Inbox (link requests, live order being written, orders to confirm) · Khata · My items · My shop (pin location on the map, voice setup).
-- **Malik (owner)**: team sales (who sold what, how much), credit approvals, books.
+- **Malik (owner)**: adds reps to the team by mobile number (the rep accepts in their app), then sees only their own team: each rep's shops, orders, sales, cash and the dues of every shop they serve, who sold what, credit approvals and books.
 - **Admin** (switch on the first page, password from the server env `ADMIN_PASSWORD`): everything above plus the live agent console, latency, all accounts / shops / links, voice lab.
 - **Installable PWA** — “Add to Home screen”, opens full-screen like a native app, even with no signal. No Play Store needed.
 - **Live sync between phones** with Firebase Firestore (free plan): the shopkeeper's confirm on their phone reaches Munshi on the rep's phone in about a second.
@@ -49,7 +49,7 @@ Only then are the order, payment, next visit and receipt written to the books �
 ### 🏪 Shops & links
 - The dukaandaar **pins their shop on the map** (tap the map or *Use my location*). Their phone number is their unique id.
 - **Find shops** on a free map (OpenStreetMap): search an **area**, a shop **name**, or an **item** you want to sell; or tap **Near me**. Linked shops are green, requests orange.
-- **Link request** → the dukaandaar taps **Accept · Deny · Block**. Orders flow only after both sides said yes. The rep can **remove** a shop from their list.
+- **Link request** → the dukaandaar sees who is asking (name, phone, whose team) and where it was sent from on a small map, then taps **Accept · Deny · Block**. Orders flow only after both sides said yes. The rep can **remove** a shop from their list.
 - Shop not on Munshi yet? **Invite by number**. 12 sample shops around Nagpur come pre-loaded; Admin can drop sample shops around any location.
 
 ### 🎙️ Conversation

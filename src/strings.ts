@@ -5,7 +5,7 @@ import { useStore } from './backend/store';
 import type { LangKey } from './i18n';
 
 export const EN = {
-  admin: 'Admin', my_price: 'My price', choose_lang: 'Choose your language', text_size: 'Text size',
+  admin: 'Admin', my_price: 'My price', team_invite: 'wants to add you to their sales team', your_owner: 'Your owner', requested_from: 'Sent from', from_shop: 'from your shop', no_team: 'Independent rep', add_rep: 'Add rep', rep_phone: 'Rep mobile or email', choose_lang: 'Choose your language', text_size: 'Text size',
   login: 'Log in', signup: 'Sign up', new_here: 'New here? Sign up', have_acc: 'Already have an account? Log in',
   phone_or_email: 'Mobile number or email', your_name: 'Your name', otp_sent_to: 'OTP sent to', otp_auto: 'filled in automatically for the demo (SMS in the real app)',
   no_account: 'No account with this number. Sign up?', already_exists: 'This number already has an account. Log in instead.', admin_login: 'Admin login',
@@ -33,7 +33,7 @@ export const EN = {
   final_say: 'You have the final say on price.', waiting_orders: 'Orders waiting for you', nothing_waiting: 'Nothing waiting. New orders from your rep will appear here.',
   all: 'All', orders: 'Orders', payments: 'Payments', pending_dues: 'Pending', total_due: 'Total due', paid: 'Paid', pay_upi: 'Pay by UPI',
   my_items: 'My items and prices', save: 'Save', saved: 'Saved', rate: 'Rate / peti', list_price: 'Company rate',
-  voice_setup: 'One-time voice setup', voice_setup_sub: 'Your “haan” will be accepted only in your voice. Speak for 5 seconds:', record: 'Record voice sample', re_enrol: 'Record again',
+  voice_setup: 'Confirm by voice (optional)', voice_setup_sub: 'Record your voice once (5 seconds). After that you can just say “haan” to confirm an order instead of tapping, and Munshi checks on this phone that it really is your voice. Read this aloud:', record: 'Record voice sample', re_enrol: 'Record again',
   voice_on_file: 'Voice sample saved on this phone',
   noise_quiet: 'Quiet', noise_normal: 'Normal', noise_noisy: 'Noisy — I will double-check numbers', noise_very: 'Very noisy — speak close to the phone',
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
@@ -47,7 +47,7 @@ export type StrKey = keyof typeof EN;
 type Dict = Partial<Record<StrKey, string>>;
 
 const HINDI: Dict = {
-  admin: 'एडमिन', my_price: 'मेरा रेट', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
+  admin: 'एडमिन', my_price: 'मेरा रेट', team_invite: 'आपको अपनी सेल्स टीम में जोड़ना चाहते हैं', your_owner: 'आपके मालिक', requested_from: 'यहाँ से भेजा', from_shop: 'आपकी दुकान से', no_team: 'स्वतंत्र रेप', add_rep: 'रेप जोड़ें', rep_phone: 'रेप का मोबाइल या ईमेल', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
   login: 'लॉग इन', signup: 'साइन अप', new_here: 'नए हैं? साइन अप करें', have_acc: 'पहले से अकाउंट है? लॉग इन करें',
   phone_or_email: 'मोबाइल नंबर या ईमेल', your_name: 'आपका नाम', otp_sent_to: 'OTP भेजा गया', otp_auto: 'डेमो में अपने-आप भर गया (असली ऐप में SMS)',
   no_account: 'इस नंबर से कोई अकाउंट नहीं। साइन अप करें?', already_exists: 'इस नंबर का अकाउंट पहले से है। लॉग इन करें।', admin_login: 'एडमिन लॉग इन',
@@ -75,7 +75,7 @@ const HINDI: Dict = {
   final_say: 'रेट का आख़िरी फ़ैसला आपका है।', waiting_orders: 'आपके लिए ऑर्डर', nothing_waiting: 'अभी कुछ नहीं। रेप का नया ऑर्डर यहाँ आएगा।',
   all: 'सब', orders: 'ऑर्डर', payments: 'भुगतान', pending_dues: 'बाकी', total_due: 'कुल बाकी', paid: 'दिया', pay_upi: 'UPI से दें',
   my_items: 'मेरे आइटम और रेट', save: 'सेव करें', saved: 'सेव हो गया', rate: 'रेट / पेटी', list_price: 'लिस्ट रेट',
-  voice_setup: 'एक बार आवाज़ सेटअप', voice_setup_sub: 'आपकी “हाँ” सिर्फ़ आपकी आवाज़ से मानी जाएगी। 5 सेकंड बोलिए:', record: 'आवाज़ रिकॉर्ड करें', re_enrol: 'दोबारा रिकॉर्ड करें',
+  voice_setup: 'आवाज़ से कन्फ़र्म (वैकल्पिक)', voice_setup_sub: 'एक बार 5 सेकंड अपनी आवाज़ रिकॉर्ड करें। उसके बाद ऑर्डर कन्फ़र्म करने के लिए बटन की जगह बस “हाँ” बोलिए — मुंशी इसी फ़ोन पर जाँचेगा कि आवाज़ आपकी ही है। यह पढ़िए:', record: 'आवाज़ रिकॉर्ड करें', re_enrol: 'दोबारा रिकॉर्ड करें',
   voice_on_file: 'आवाज़ इस फ़ोन पर सेव है',
   noise_quiet: 'शांत', noise_normal: 'सामान्य', noise_noisy: 'शोर है — मैं नंबर दोबारा पूछूँगा', noise_very: 'बहुत शोर — फ़ोन पास रखकर बोलिए',
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',

@@ -1,5 +1,8 @@
 // The role apps. Each person logs in and sees only their own data; Admin sees everything.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { store } from '../backend/store';
+import { respondTeam } from '../backend/api';
+import { myLocation } from './MapView';
 import { useStore } from '../backend/store';
 import { RepVoice } from './RepVoice';
 import { RepShops, RepOrders } from './RepScreens';
@@ -13,6 +16,13 @@ export function RepApp() {
   const [tab, setTab] = useState<'voice' | 'shops' | 'orders' | 'me'>('voice');
   const rep = useStore((s) => (s.session?.role === 'rep' ? s.session.userId : ''));
   const waiting = useStore((s) => s.drafts.filter((d) => d.repId === rep && d.status === 'awaiting_shopkeeper').length);
+  const invited = useStore((s) => s.users.find((u) => u.id === rep)?.teamStatus === 'invited');
+  // Ask for the phone's location once (for nearby shops and link requests). Not tracked continuously.
+  useEffect(() => {
+    const g = store.get().myGps;
+    if (g && Date.now() - g.at < 30 * 60_000) return;
+    myLocation().then((p) => store.set((s) => { s.myGps = { ...p, at: Date.now() }; })).catch(() => {});
+  }, []);
   return (
     <AppFrame>
       <Header title={t('rep')} />
@@ -20,7 +30,7 @@ export function RepApp() {
         {tab === 'voice' && <RepVoice />}
         {tab === 'shops' && <RepShops onOrder={() => setTab('voice')} />}
         {tab === 'orders' && <RepOrders />}
-        {tab === 'me' && <MeScreen />}
+        {tab === 'me' && <MeScreen extra={<MyTeam repId={rep} />} />}
       </main>
       <BottomNav
         cur={tab}
@@ -29,10 +39,34 @@ export function RepApp() {
           { id: 'voice', label: 'tab_munshi', icon: 'mic' },
           { id: 'shops', label: 'tab_shops', icon: 'pin' },
           { id: 'orders', label: 'tab_orders', icon: 'clock', badge: waiting },
-          { id: 'me', label: 'tab_me', icon: 'user' },
+          { id: 'me', label: 'tab_me', icon: 'user', badge: invited ? 1 : 0 },
         ]}
       />
     </AppFrame>
+  );
+}
+
+/** Rep: which owner's team they are in; accept or decline an invite. */
+function MyTeam({ repId }: { repId: string }) {
+  const t = useT();
+  const me = useStore((s) => s.users.find((u) => u.id === repId));
+  const owner = useStore((s) => s.users.find((u) => u.id === me?.ownerId));
+  if (!owner) return null;
+  return (
+    <div className="card team-card">
+      <div className="card-h">👤 {t('team')}</div>
+      {me?.teamStatus === 'invited' ? (
+        <>
+          <p><b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''} {t('team_invite')}</p>
+          <div className="row-btns">
+            <button className="btn-a ok" onClick={() => respondTeam(repId, true)}>{t('accept')}</button>
+            <button className="btn-a" onClick={() => respondTeam(repId, false)}>{t('deny')}</button>
+          </div>
+        </>
+      ) : (
+        <p>{t('your_owner')}: <b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''}</p>
+      )}
+    </div>
   );
 }
 

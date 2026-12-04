@@ -1,5 +1,6 @@
 // Free map (OpenStreetMap tiles via Leaflet). No key, no billing.
 import { useEffect, useRef } from 'react';
+const near = (a?: { lat: number; lng: number }, b?: { lat: number; lng: number }) => !!a && !!b && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -17,16 +18,23 @@ export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lng], zoom);
+    const m = L.map(el.current, { zoomControl: true, attributionControl: true, zoomAnimation: false, markerZoomAnimation: false, fadeAnimation: false, inertia: false }).setView([center.lat, center.lng], zoom);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => pick.current?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
-    setTimeout(() => m.invalidateSize(), 50);
-    return () => { m.remove(); map.current = undefined; };
+    const tm = setTimeout(() => map.current === m && m.invalidateSize(), 50);
+    return () => { clearTimeout(tm); map.current = undefined; m.off(); m.stop(); m.remove(); };
   }, []);
 
-  useEffect(() => { map.current?.flyTo([center.lat, center.lng], Math.max(zoom, map.current.getZoom() < 11 ? zoom : map.current.getZoom()), { duration: 0.6 }); }, [center.lat, center.lng]);
+  // Move the map only when the centre really changed (no shaking on every re-render).
+  const last = useRef(center);
+  useEffect(() => {
+    if (near(last.current, center)) return;
+    last.current = center;
+    map.current?.setView([center.lat, center.lng], Math.max(zoom, map.current.getZoom()), { animate: false });
+  }, [center.lat, center.lng]);
+  const pinKey = pins.map((p) => `${p.id}:${p.kind}:${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join('|');
 
   useEffect(() => {
     const g = layer.current;
@@ -50,7 +58,7 @@ export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }
       mk.on('click', () => tap.current?.(p.id));
       mk.addTo(g);
     });
-  }, [pins]);
+  }, [pinKey]);
 
   return <div ref={el} className="map" style={{ height }} role="application" aria-label="Map" />;
 }

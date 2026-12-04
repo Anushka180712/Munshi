@@ -660,3 +660,16 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .it-f.my-price span { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--ink); }
 .it-f.my-price input { font-size: 14px; padding: 8px; }
 .ol-head select.nudge { outline: 2px solid var(--accent); animation: pulse .3s 3; }
+.req-facts { list-style: none; margin: 6px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.req-facts a { color: var(--ink); font-weight: 700; }
+.team-card p { margin: 6px 0; }
+.invite-row { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 6px; margin-bottom: 8px; }
+.invite-row input { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; min-width: 0; }
+.rep-card { border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.rep-card.invited { opacity: .7; border-style: dashed; }
+.rep-top { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.rep-top > div { flex: 1; }
+.rep-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 12.5px; opacity: .9; }
+.rep-shops { width: 100%; font-size: 12.5px; }
+.rep-shops td.warn { color: #ff8a7a; font-weight: 700; }
+.chip.ok { background: rgba(46, 160, 90, .2); color: #7be0a1; }

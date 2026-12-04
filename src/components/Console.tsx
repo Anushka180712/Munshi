@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam } from '../backend/api';
+import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
@@ -11,9 +12,33 @@ const VoiceLab = lazy(() => import('./VoiceLab').then((m) => ({ default: m.Voice
 
 type Tab = 'agent' | 'latency' | 'books' | 'owner' | 'lab' | 'team' | 'people';
 
+/** Owner sees only their own team's data; admin sees everything. */
+const ScopeCtx = createContext<string | undefined>(undefined);
+function scope(s: State, ownerId?: string): State {
+  if (!ownerId) return s;
+  const team = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId).map((u) => u.id));
+  const active = new Set(s.users.filter((u) => team.has(u.id) && u.teamStatus === 'active').map((u) => u.id));
+  const drafts = s.drafts.filter((d) => d.repId && active.has(d.repId));
+  const links = s.links.filter((l) => active.has(l.repId));
+  const shopIds = new Set([...links.filter((l) => l.status === 'connected').map((l) => l.shopId), ...drafts.map((d) => d.shopId)]);
+  const refs = new Set(drafts.map((d) => d.id));
+  return { ...s, drafts, links, shops: s.shops.filter((x) => shopIds.has(x.id)), ledger: s.ledger.filter((l) => refs.has(l.ref)), users: s.users.filter((u) => team.has(u.id) || u.id === ownerId) };
+}
+function useScoped() {
+  const ownerId = useContext(ScopeCtx);
+  const s = useStore((x) => x);
+  return useMemo(() => scope(s, ownerId), [s, ownerId]);
+}
+
 export function Console({ mode = 'admin' }: { mode?: 'owner' | 'admin' }) {
+  const ownerId = useStore((s) => (s.session?.role === 'owner' ? s.session.userId : undefined));
+  return <ScopeCtx.Provider value={mode === 'owner' ? ownerId : undefined}><ConsoleInner mode={mode} /></ScopeCtx.Provider>;
+}
+
+function ConsoleInner({ mode }: { mode: 'owner' | 'admin' }) {
   const [tab, setTab] = useState<Tab>(mode === 'owner' ? 'team' : 'agent');
-  const pending = useStore((s) => s.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length);
+  const scoped = useScoped();
+  const pending = scoped.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length;
   const all: { id: Tab; label: string; icon: string; badge?: number }[] = [
     { id: 'team', label: 'Team sales', icon: 'user' },
     { id: 'owner', label: 'Approvals', icon: 'shield', badge: pending },
@@ -177,7 +202,7 @@ async function playClip(id: string) {
 }
 
 function Books() {
-  const s = useStore((x) => x);
+  const s = useScoped();
   const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
   return (
     <div className="books">
@@ -246,7 +271,7 @@ function Books() {
 }
 
 function Owner() {
-  const s = useStore((x) => x);
+  const s = useScoped();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const approvals = s.drafts.filter((d) => d.status === 'owner_approval' && d.ownerApproval?.status === 'pending');
@@ -395,33 +420,61 @@ function RouteCard() {
   );
 }
 
-/** Owner view: who sold what, and how much. */
+/** Owner view: the team, which rep takes orders from which shop, and how much. */
 function Team() {
-  const s = useStore((x) => x);
+  const s = useScoped();
+  const ownerId = useContext(ScopeCtx);
+  const [inv, setInv] = useState('');
+  const [invName, setInvName] = useState('');
+  const [msg, setMsg] = useState('');
   const reps = s.users.filter((u) => u.role === 'rep');
-  const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
+  const shopOf = (id: string) => s.shops.find((x) => x.id === id);
   const done = s.drafts.filter((d) => d.status === 'committed');
+  const invite = () => { const r = inviteRep(ownerId!, inv, invName); setMsg(r.ok ? '✓ Invite sent — the rep accepts it in their app (Me)' : r.error!); if (r.ok) { setInv(''); setInvName(''); } };
   return (
     <div className="books">
-      <h4>Reps</h4>
-      <table>
-        <thead><tr><th>Rep</th><th>Shops</th><th>Orders</th><th>Sales</th><th>Cash</th><th>Waiting</th></tr></thead>
-        <tbody>
-          {reps.map((r) => {
-            const mine = done.filter((d) => d.repId === r.id);
-            return (
-              <tr key={r.id}>
-                <td><b>{r.name}</b><br /><span className="muted small">{r.phone || r.email}</span></td>
-                <td>{s.links.filter((l) => l.repId === r.id && l.status === 'connected').length}</td>
-                <td>{mine.length}</td>
-                <td>{inr(mine.reduce((a, d) => a + d.orderTotal, 0))}</td>
-                <td>{inr(mine.reduce((a, d) => a + d.payment.amount, 0))}</td>
-                <td>{s.drafts.filter((d) => d.repId === r.id && ['awaiting_shopkeeper', 'owner_approval'].includes(d.status)).length}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {ownerId && (
+        <form className="invite-row" onSubmit={(e) => { e.preventDefault(); invite(); }}>
+          <input placeholder="Rep name" value={invName} onChange={(e) => setInvName(e.target.value)} />
+          <input placeholder="Rep mobile or email" value={inv} onChange={(e) => setInv(e.target.value)} />
+          <button className="btn" disabled={!inv.trim()}>+ Add rep</button>
+        </form>
+      )}
+      {msg && <p className="muted">{msg}</p>}
+      <h4>Team</h4>
+      {!reps.length && <Empty text="No reps yet. Add one by mobile number." />}
+      {reps.map((r) => {
+        const mine = done.filter((d) => d.repId === r.id);
+        const shops = s.links.filter((l) => l.repId === r.id && l.status === 'connected').map((l) => shopOf(l.shopId)).filter(Boolean);
+        const waiting = s.drafts.filter((d) => d.repId === r.id && ['awaiting_shopkeeper', 'owner_approval'].includes(d.status)).length;
+        return (
+          <div key={r.id} className={`rep-card ${r.teamStatus === 'invited' ? 'invited' : ''}`}>
+            <div className="rep-top">
+              <div><b>{r.name}</b> <span className="muted small">{r.phone || r.email}</span></div>
+              {r.teamStatus === 'invited' ? <span className="chip">Invite sent</span> : <span className="chip ok">Active</span>}
+              {ownerId && <button className="link small" onClick={() => removeFromTeam(r.id)}>Remove</button>}
+            </div>
+            <div className="rep-stats">
+              <span><b>{shops.length}</b> shops</span>
+              <span><b>{mine.length}</b> orders</span>
+              <span><b>{inr(mine.reduce((a, d) => a + d.orderTotal, 0))}</b> sales</span>
+              <span><b>{inr(mine.reduce((a, d) => a + d.payment.amount, 0))}</b> cash</span>
+              <span><b>{waiting}</b> waiting</span>
+            </div>
+            {!!shops.length && (
+              <table className="rep-shops">
+                <thead><tr><th>Shop</th><th>Orders</th><th>Sales</th><th>Due</th></tr></thead>
+                <tbody>
+                  {shops.map((sh) => {
+                    const o = mine.filter((d) => d.shopId === sh!.id);
+                    return <tr key={sh!.id}><td>{sh!.name}<br /><span className="muted small">{sh!.area}</span></td><td>{o.length}</td><td>{inr(o.reduce((a, d) => a + d.orderTotal, 0))}</td><td className={sh!.balance / sh!.creditLimit > 0.8 ? 'warn' : ''}>{inr(sh!.balance)}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })}
       <h4>Who sold what</h4>
       {!done.length && <Empty text="No saved orders yet." />}
       <table>
@@ -429,7 +482,7 @@ function Team() {
           {[...done].reverse().slice(0, 40).map((d) => (
             <tr key={d.id}>
               <td>{s.users.find((u) => u.id === d.repId)?.name || '—'}</td>
-              <td>{shopName(d.shopId)}</td>
+              <td>{shopOf(d.shopId)?.name}</td>
               <td>{d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ')}</td>
               <td className="num">{inr(d.orderTotal)}</td>
               <td className="muted">{time(d.committedAt || d.updatedAt)}</td>
@@ -452,7 +505,7 @@ function People() {
       <button className="btn" onClick={async () => { try { const p = await myLocation(); seedDemoShopsAround(p); setMsg('✓ 6 demo shops placed around your location'); } catch (e: any) { setMsg(e.message); } }}>📍 Place demo shops around my location</button>
       {msg && <p className="muted">{msg}</p>}
       <h4>Accounts ({s.users.length})</h4>
-      <table><tbody>{s.users.map((u) => <tr key={u.id}><td>{u.role}</td><td><b>{u.name}</b></td><td className="mono">{u.phone || u.email}</td><td>{u.shopId ? shopName(u.shopId) : ''}</td></tr>)}</tbody></table>
+      <table><tbody>{s.users.map((u) => <tr key={u.id}><td>{u.role}</td><td><b>{u.name}</b></td><td className="mono">{u.phone || u.email}</td><td>{u.shopId ? shopName(u.shopId) : u.ownerId ? `team: ${userName(u.ownerId)}${u.teamStatus === 'invited' ? ' (invited)' : ''}` : ''}</td></tr>)}</tbody></table>
       <h4>Shops ({s.shops.length})</h4>
       <table><tbody>{s.shops.map((x) => <tr key={x.id}><td><b>{x.name}</b></td><td>{x.area}</td><td className="mono">{x.phone}</td><td>{x.pinned ? '📍' : '—'}</td><td className="num">{inr(x.balance)}</td></tr>)}</tbody></table>
       <h4>Links</h4>

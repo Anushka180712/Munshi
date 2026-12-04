@@ -80,7 +80,7 @@ function FindShops() {
   const products = useStore((s) => s.products);
   const [mode, setMode] = useState<'area' | 'name' | 'item'>('area');
   const [q, setQ] = useState('');
-  const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => ({ ...here() }));
+  const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => { const g = store.get().myGps; return g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng }; });
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
