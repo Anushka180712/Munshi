@@ -238,7 +238,9 @@ function Books() {
                   <button className="mini" onClick={() => playClip(d.id)} title="Play the shopkeeper's own recorded yes — proof for any dispute" aria-label={`Play shopkeeper's recorded confirmation for ${d.id}`}>
                     <Icon name="play" size={11} /> Proof
                   </button>
-                ) : d.confirmation?.method === 'tap' ? <span className="muted" title="Tapped Confirm from registered WhatsApp">tap ✓</span> : null}
+                ) : d.confirmation?.method === 'tap' ? <span className="muted" title="Shopkeeper tapped Confirm">tap ✓</span>
+                  : d.confirmation?.method === 'note' ? <span className="muted" title={`Shopkeeper changed it${d.confirmation.transcript ? `: "${d.confirmation.transcript}"` : ''}; final OK given`}>note ✓</span>
+                  : d.confirmation?.method === 'voice' ? <span className="muted" title="Shopkeeper said yes by voice">voice ✓</span> : null}
               </td>
             </tr>
           ))}
