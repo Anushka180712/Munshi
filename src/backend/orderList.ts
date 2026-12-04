@@ -1,6 +1,6 @@
 // The rep's live order list, edited by hand (tick, +/-, picker, Send). Munshi hears about every change.
 import { store, type Draft } from './store';
-import { prepareEntry, requestShopkeeperConfirmation, setRepTick, repFinalApprove, repReopen } from './api';
+import { prepareEntry, sendOrder, setRepTick, repFinalApprove, repReopen } from './api';
 import { live } from '../lib/live';
 
 const OPEN: Draft['status'][] = ['draft', 'owner_approval', 'awaiting_shopkeeper', 'shop_verified', 'disputed'];
@@ -46,12 +46,14 @@ export function setQty(sku: string, qty: number) {
   live.appEvent(`The rep changed the list by hand. List (draft_id ${d.id}) is now: ${listText(nd)}. Do not read it back.`);
 }
 
-/** Rep pressed Send. Goes straight to the shopkeeper. The owner is asked only when the rep asks. */
+/** Rep pressed Send: rep → malik → shopkeeper. */
 export function sendList() {
   const d = activeList();
   if (!d || !d.items.length) return { ok: false, error: 'List is empty' };
-  const r = requestShopkeeperConfirmation(d.id);
-  live.appEvent(`The rep pressed Send. The list (draft ${d.id}) was sent to the shopkeeper's app. Tell the rep in a few words; do not send again.`);
+  const r: any = sendOrder(d.id);
+  live.appEvent(r.status === 'with_malik'
+    ? `The rep pressed Send. The list (draft ${d.id}) went to malik ${r.malik} for approval; after that it goes to the shopkeeper. Tell the rep in a few words; do not send again.`
+    : `The rep pressed Send. The list (draft ${d.id}) was sent to the shopkeeper's app. Tell the rep in a few words; do not send again.`);
   return r;
 }
 

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
+import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink } from './MapView';
 import { distanceM } from '../backend/api';
@@ -241,7 +241,7 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
 
   return (
     <div className="card order-card">
-      <div className="card-h"><span className="pill-new">NEW</span> {repName} · {d.id} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
+      <div className="card-h"><span className="pill-new">NEW</span> {repName} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
       <div className="lines">
         {preview.map((i) => (
           <div className={`line tickable ${i.unavailable ? 'struck' : ''}`} key={i.sku}>
@@ -261,6 +261,22 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
         <div className="line bal"><span /><span className="n">{t('balance')}</span><span /><span className="a">{inr(d.prevBalance + total - d.payment.amount)}</span></div>
         {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
       </div>
+      {!!d.requests?.length && (
+        <div className="shop-reqs">
+          <b>📝 {t('special_req')}</b>
+          {d.requests.map((r) => (
+            <div key={r.id} className={`req st-${r.status}`}>
+              <span>{r.qty ? <b>{r.qty} </b> : null}{r.text}{r.by ? ` · ${r.by.label}` : ''}</span>
+              {r.status === 'asked' ? (
+                <span className="row-btns">
+                  <button className="btn-a ok" onClick={() => answerSpecialRequest(d.id, r.id, true)}>✓ {t('req_can')}</button>
+                  <button className="btn-a" onClick={() => answerSpecialRequest(d.id, r.id, false)}>✗ {t('req_cant')}</button>
+                </span>
+              ) : <span className="req-st">{r.status === 'ok' ? '✓ ' + t('req_ok') : '✗ ' + t('req_no')}</span>}
+            </div>
+          ))}
+        </div>
+      )}
       <Messages d={d} />
       <NoteBox d={d} />
       <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} · <span className="muted">{t('final_say')}</span></button>
@@ -283,7 +299,7 @@ function OrderRow({ d }: { d: Draft }) {
         <b>{d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ') || '—'}</b>
         <span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span>
       </div>
-      <div className="or-sub">{d.id} · {inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
+      <div className="or-sub">{inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
       {d.confirmation && <div className={`or-stamp ${d.confirmation.verified ? 'ok' : 'bad'}`}>{d.confirmation.verified ? '✓ Do-taraf haan' : '✗'} · {d.confirmation.reason}</div>}
     </div>
   );
@@ -405,7 +421,7 @@ export function ShopKhata({ shopId }: { shopId: string }) {
       list.push({ id: l.id, at: l.at, kind: l.type === 'sale' ? 'order' : 'payment', title: l.type === 'sale' ? `Order ${l.ref}` : `Payment · ${l.mode?.toUpperCase()}`, sub: `${t('balance')} ${inr(l.balanceAfter)}`, amount: l.amount, sign: l.type === 'sale' ? '+' : '−', receipt: s.receipts.find((r) => r.id === 'RCPT-' + l.ref.split('-')[1]) })
     );
     s.drafts.filter((d) => d.shopId === shopId && d.wa && !['committed', 'cancelled'].includes(d.status)).forEach((d) =>
-      list.push({ id: d.id + '-p', at: d.updatedAt, kind: 'pending', title: `${d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ')}`, sub: `${d.id} · ${t(STATUS_KEY[d.status])}`, amount: d.orderTotal, sign: '', status: d.status })
+      list.push({ id: d.id + '-p', at: d.updatedAt, kind: 'pending', title: `${d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ')}`, sub: t(STATUS_KEY[d.status]), amount: d.orderTotal, sign: '', status: d.status })
     );
     return list
       .filter((r) => f === 'all' || (f === 'orders' && r.kind === 'order') || (f === 'payments' && r.kind === 'payment') || (f === 'pending' && r.kind === 'pending'))

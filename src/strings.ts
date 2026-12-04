@@ -5,7 +5,7 @@ import { useStore } from './backend/store';
 import type { LangKey } from './i18n';
 
 export const EN = {
-  admin: 'Admin', shop_details: 'Shop details', phone_fixed: 'Your mobile number is your login, so it cannot be changed here.', my_price: 'My price', team_invite: 'wants to add you to their sales team', your_owner: 'Your owner', requested_from: 'Sent from', from_shop: 'from your shop', no_team: 'Independent rep', add_rep: 'Add rep', rep_phone: 'Rep mobile or email', choose_lang: 'Choose your language', text_size: 'Text size',
+  admin: 'Admin', shop_details: 'Shop details', phone_fixed: 'To change your mobile number, tap ✎ Edit at the top.', my_price: 'My price', team_invite: 'wants to add you to their sales team', your_owner: 'My malik', requested_from: 'Sent from', from_shop: 'from your shop', no_team: 'Independent rep', add_rep: 'Add rep', rep_phone: 'Rep mobile or email', choose_lang: 'Choose your language', text_size: 'Text size',
   login: 'Log in', signup: 'Sign up', new_here: 'New here? Sign up', have_acc: 'Already have an account? Log in',
   phone_or_email: 'Mobile number or email', your_name: 'Your name', otp_sent_to: 'OTP sent to', otp_auto: 'filled in automatically for the demo (SMS in the real app)',
   no_account: 'No account with this number. Sign up?', already_exists: 'This number already has an account. Log in instead.', admin_login: 'Admin login',
@@ -16,6 +16,8 @@ export const EN = {
   my_shop: 'My shop', pin_shop: 'Shop location', pin_hint: 'Tap the map where your shop is, or use your location.', use_gps: 'Use my location', pin_saved: 'Location saved',
   order_list: 'Order list', add: 'Add', pick_item: 'Pick an item', send_list: 'Send to shopkeeper', list_empty: 'Speak or pick items. They appear here as you talk.',
   you_here: 'You', your_loc: 'Your location', tap_map_me: 'Tap the map (or drag 📍) where you are', set_by_hand: 'set by hand', no_loc: 'Location not found. Tap Refresh or set it on the map.', done: 'Done', refresh: 'Refresh', fix_on_map: 'Fix on map',
+  special_req: 'Special requests', req_can: 'Can do', req_cant: 'Can\'t', req_ok: 'Shop said yes', req_no: 'Shop said no', req_asked: 'Asked',
+  edit: 'Edit', company: 'Company', optional: 'optional', ph_mobile: '10-digit mobile', ph_mobile_email: '10-digit mobile or email', demo_accounts: 'Try a demo account',
   join_sent: 'Request sent to', cancel: 'Cancel', leave_team: 'Leave team', no_malik: 'You are not in any malik\'s team yet. Find your malik and send a request.', find_malik: 'Malik name, company or mobile', no_malik_found: 'No malik found on Munshi with this.', join_req: 'Send request',
   mic_idled: 'Mic off after 2 min of silence. Tap to talk again.',
   pick_shop: 'Select a shop', cant_supply: 'Cannot supply', comment: 'Note', write_comment: 'Write a note for the rep…', voice_msg: 'Voice message', send: 'Send',
@@ -42,7 +44,7 @@ export const EN = {
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
   connecting: 'Connecting…', listening: 'Listening… tap to stop', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
   sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Writing the list',
-  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for owner', status_confirmed: 'Confirmed', status_verified: 'Shopkeeper checked — give final OK', final_ok: 'Final OK', change_list: 'Change list', shop_changes: 'Shopkeeper changes', not_available: 'not available', collect: 'Collect', paid_q: 'I paid', got_money: 'Money received', payment_claims: 'Payments to confirm', amount: 'Amount', confirm_receipt: 'Received ✓', waiting_rep_confirm: 'waiting for rep to confirm', tell_by_voice: 'Say or type what is missing',
+  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'With malik', status_confirmed: 'Confirmed', status_verified: 'Shopkeeper checked — give final OK', final_ok: 'Final OK', change_list: 'Change list', shop_changes: 'Shopkeeper changes', not_available: 'not available', collect: 'Collect', paid_q: 'I paid', got_money: 'Money received', payment_claims: 'Payments to confirm', amount: 'Amount', confirm_receipt: 'Received ✓', waiting_rep_confirm: 'waiting for rep to confirm', tell_by_voice: 'Say or type what is missing',
   next_visit: 'Next visit', receipt: 'Receipt', from_rep: 'From your rep', items: 'items', search: 'Search',
 } as const;
 
@@ -50,7 +52,7 @@ export type StrKey = keyof typeof EN;
 type Dict = Partial<Record<StrKey, string>>;
 
 const HINDI: Dict = {
-  admin: 'एडमिन', shop_details: 'दुकान की जानकारी', phone_fixed: 'मोबाइल नंबर ही आपका लॉग इन है, इसलिए यहाँ नहीं बदल सकते।', my_price: 'मेरा रेट', team_invite: 'आपको अपनी सेल्स टीम में जोड़ना चाहते हैं', your_owner: 'आपके मालिक', requested_from: 'यहाँ से भेजा', from_shop: 'आपकी दुकान से', no_team: 'स्वतंत्र रेप', add_rep: 'रेप जोड़ें', rep_phone: 'रेप का मोबाइल या ईमेल', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
+  admin: 'एडमिन', shop_details: 'दुकान की जानकारी', phone_fixed: 'मोबाइल नंबर बदलने के लिए ऊपर ✎ बदलें दबाएँ।', my_price: 'मेरा रेट', team_invite: 'आपको अपनी सेल्स टीम में जोड़ना चाहते हैं', your_owner: 'मेरे मालिक', requested_from: 'यहाँ से भेजा', from_shop: 'आपकी दुकान से', no_team: 'स्वतंत्र रेप', add_rep: 'रेप जोड़ें', rep_phone: 'रेप का मोबाइल या ईमेल', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
   login: 'लॉग इन', signup: 'साइन अप', new_here: 'नए हैं? साइन अप करें', have_acc: 'पहले से अकाउंट है? लॉग इन करें',
   phone_or_email: 'मोबाइल नंबर या ईमेल', your_name: 'आपका नाम', otp_sent_to: 'OTP भेजा गया', otp_auto: 'डेमो में अपने-आप भर गया (असली ऐप में SMS)',
   no_account: 'इस नंबर से कोई अकाउंट नहीं। साइन अप करें?', already_exists: 'इस नंबर का अकाउंट पहले से है। लॉग इन करें।', admin_login: 'एडमिन लॉग इन',
@@ -61,6 +63,8 @@ const HINDI: Dict = {
   my_shop: 'मेरी दुकान', pin_shop: 'दुकान की जगह', pin_hint: 'मैप पर अपनी दुकान की जगह दबाएँ, या अपनी लोकेशन लें।', use_gps: 'मेरी लोकेशन लें', pin_saved: 'जगह सेव हो गई',
   order_list: 'ऑर्डर लिस्ट', add: 'जोड़ें', pick_item: 'सामान चुनें', send_list: 'दुकानदार को भेजें', list_empty: 'बोलिए या सामान चुनिए। बोलते-बोलते यहाँ लिस्ट बनेगी।',
   you_here: 'आप', your_loc: 'आपकी लोकेशन', tap_map_me: 'मैप पर जहाँ आप हैं वहाँ टैप करें (या 📍 खींचें)', set_by_hand: 'हाथ से रखी', no_loc: 'लोकेशन नहीं मिली। रिफ्रेश दबाएँ या मैप पर रखें।', done: 'हो गया', refresh: 'रिफ्रेश', fix_on_map: 'मैप पर ठीक करें',
+  special_req: 'खास माँग', req_can: 'हो जाएगा', req_cant: 'नहीं होगा', req_ok: 'दुकान ने हाँ कहा', req_no: 'दुकान ने ना कहा', req_asked: 'पूछा गया',
+  edit: 'बदलें', company: 'कंपनी', optional: 'ज़रूरी नहीं', ph_mobile: '10 अंकों का मोबाइल', ph_mobile_email: '10 अंकों का मोबाइल या ईमेल', demo_accounts: 'डेमो अकाउंट आज़माएँ',
   join_sent: 'रिक्वेस्ट भेजी', cancel: 'रद्द करें', leave_team: 'टीम छोड़ें', no_malik: 'आप अभी किसी मालिक की टीम में नहीं हैं। अपने मालिक को ढूँढकर रिक्वेस्ट भेजें।', find_malik: 'मालिक का नाम, कंपनी या मोबाइल', no_malik_found: 'इस नाम से कोई मालिक नहीं मिला।', join_req: 'रिक्वेस्ट भेजें',
   mic_idled: '2 मिनट चुप रहने पर माइक बंद हुआ। बोलने के लिए टैप करें।',
   pick_shop: 'दुकान चुनें', cant_supply: 'नहीं दे सकते', comment: 'नोट', write_comment: 'रेप के लिए नोट लिखें…', voice_msg: 'आवाज़ संदेश', send: 'भेजें',
@@ -87,7 +91,7 @@ const HINDI: Dict = {
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',
   connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बंद करने के लिए दबाएँ', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
   sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'लिस्ट बन रही है',
-  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'मालिक का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया', status_verified: 'दुकानदार ने जाँचा — फ़ाइनल OK दें', final_ok: 'फ़ाइनल OK', change_list: 'लिस्ट बदलें', shop_changes: 'दुकानदार के बदलाव', not_available: 'उपलब्ध नहीं', collect: 'पैसा लें', paid_q: 'मैंने पैसा दिया', got_money: 'पैसा मिल गया', payment_claims: 'पैसे की पुष्टि करें', amount: 'रकम', confirm_receipt: 'मिल गया ✓', waiting_rep_confirm: 'रेप की पुष्टि बाकी', tell_by_voice: 'बोलिए या लिखिए क्या नहीं है',
+  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'मालिक के पास', status_confirmed: 'कन्फ़र्म हो गया', status_verified: 'दुकानदार ने जाँचा — फ़ाइनल OK दें', final_ok: 'फ़ाइनल OK', change_list: 'लिस्ट बदलें', shop_changes: 'दुकानदार के बदलाव', not_available: 'उपलब्ध नहीं', collect: 'पैसा लें', paid_q: 'मैंने पैसा दिया', got_money: 'पैसा मिल गया', payment_claims: 'पैसे की पुष्टि करें', amount: 'रकम', confirm_receipt: 'मिल गया ✓', waiting_rep_confirm: 'रेप की पुष्टि बाकी', tell_by_voice: 'बोलिए या लिखिए क्या नहीं है',
   next_visit: 'अगली विज़िट', receipt: 'रसीद', from_rep: 'आपके रेप से', items: 'आइटम', search: 'खोजें',
 };
 

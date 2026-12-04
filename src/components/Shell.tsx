@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, type Session } from '../backend/store';
-import { createShop, normPhone } from '../backend/api';
+import { createShop, normPhone, updateProfile } from '../backend/api';
 import type { User } from '../backend/seed';
 import { LANGS, type LangKey } from '../i18n';
 import { useT, type StrKey } from '../strings';
@@ -82,10 +82,12 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
   const u = s.users.find((x) => x.id === who?.userId);
   return (
     <div className="screen pad">
-      <div className="card me-card">
-        <div className="me-av">{who?.name?.[0] || '?'}</div>
-        <div><b>{who?.name}</b><span>{who ? t(who.role === 'shop' ? 'shopkeeper' : who.role) : ''}{u?.phone ? ` · ${u.phone}` : u?.email ? ` · ${u.email}` : ''}</span></div>
-      </div>
+      {u ? <Profile u={u} /> : (
+        <div className="card me-card">
+          <div className="me-av">{who?.name?.[0] || '?'}</div>
+          <div><b>{who?.name}</b><span>{who ? t(who.role === 'shop' ? 'shopkeeper' : who.role) : ''}</span></div>
+        </div>
+      )}
       <div className="card settings">
         <b>{t('language')}</b>
         <LangPicker />
@@ -96,6 +98,31 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
       <button className="btn-a" onClick={logout}>{t('logout')}</button>
       <p className="muted small center">Team {brand.team} · {brand.company}</p>
     </div>
+  );
+}
+
+/** Your own name and number: set them to whatever you like. */
+function Profile({ u }: { u: User }) {
+  const t = useT();
+  const [edit, setEdit] = useState(false);
+  const [f, setF] = useState({ name: u.name, id: u.phone || u.email || '', company: u.company || '' });
+  const [msg, setMsg] = useState('');
+  const role = t(u.role === 'shop' ? 'shopkeeper' : (u.role as StrKey));
+  if (!edit) return (
+    <div className="card me-card">
+      <div className="me-av">{u.name?.[0] || '?'}</div>
+      <div><b>{u.name}</b><span>{role}{u.phone ? ` · ${u.phone}` : u.email ? ` · ${u.email}` : ''}{u.company ? ` · ${u.company}` : ''}</span></div>
+      <button className="link" onClick={() => { setF({ name: u.name, id: u.phone || u.email || '', company: u.company || '' }); setMsg(''); setEdit(true); }}>✎ {t('edit')}</button>
+    </div>
+  );
+  return (
+    <form className="card profile-form" onSubmit={(e) => { e.preventDefault(); const r = updateProfile(u.id, f); if (r.ok) setEdit(false); else setMsg(r.error!); }}>
+      <label>{t('your_name')}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
+      <label>{t('phone_or_email')}<input value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} inputMode="email" autoCapitalize="none" /></label>
+      {u.role === 'owner' && <label>{t('company')}<input value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>}
+      <div className="row-btns"><button className="btn-a ok">{t('save')}</button><button type="button" className="btn-a" onClick={() => setEdit(false)}>{t('cancel')}</button></div>
+      {msg && <div className="err">{msg}</div>}
+    </form>
   );
 }
 
@@ -110,6 +137,8 @@ export function Login() {
   const [name, setName] = useState('');
   const [shopName, setShopName] = useState('');
   const [area, setArea] = useState('');
+  const [company, setCompany] = useState('');
+  const [demo, setDemo] = useState(false);
   const [otp, setOtp] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const [err, setErr] = useState<{ text: string; switchTo?: 'login' | 'signup' } | null>(null);
@@ -142,7 +171,7 @@ export function Login() {
     if (otp !== sent) return setErr({ text: 'OTP ✗' });
     let u = find();
     if (!u) {
-      const nu: User = { id: store.nextId('U'), role: role!, name: name.trim(), createdAt: Date.now(), ...(isEmail ? { email: key } : { phone: key }) };
+      const nu: User = { id: store.nextId('U'), role: role!, name: name.trim(), createdAt: Date.now(), ...(isEmail ? { email: key } : { phone: key }), ...(role === 'owner' && company.trim() ? { company: company.trim() } : {}) };
       if (role === 'shop') {
         const sh = store.get().shops.find((s) => s.phone === key) || createShop({ name: shopName, owner: name, area, phone: key, source: 'self' });
         nu.shopId = sh.id;
@@ -193,8 +222,9 @@ export function Login() {
           {mode === 'signup' && <label>{t('your_name')}<input value={name} onChange={(e) => setName(e.target.value)} disabled={!!sent} autoComplete="name" /></label>}
           <label>
             {role === 'shop' ? t('phone') : t('phone_or_email')}
-            <input autoFocus value={id} onChange={(e) => { setId(e.target.value); setSent(null); setOtp(''); }} disabled={!!sent} inputMode={role === 'shop' ? 'tel' : 'email'} autoCapitalize="none" placeholder={role === 'shop' ? '98230 41231' : '90000 00001 / name@mail.com'} />
+            <input autoFocus value={id} onChange={(e) => { setId(e.target.value); setSent(null); setOtp(''); }} disabled={!!sent} inputMode={role === 'shop' ? 'tel' : 'email'} autoCapitalize="none" placeholder={role === 'shop' ? t('ph_mobile') : t('ph_mobile_email')} />
           </label>
+          {mode === 'signup' && role === 'owner' && <label>{t('company')} <span className="muted small">({t('optional')})</span><input value={company} onChange={(e) => setCompany(e.target.value)} disabled={!!sent} /></label>}
           {mode === 'signup' && role === 'shop' && (
             <>
               <label>{t('shop_name')}<input value={shopName} onChange={(e) => setShopName(e.target.value)} disabled={!!sent} /></label>
@@ -214,10 +244,15 @@ export function Login() {
               {err.switchTo && <button type="button" className="link" onClick={() => { setMode(err.switchTo!); setErr(null); setSent(null); }}>{t(err.switchTo)}</button>}
             </div>
           )}
-          {mode === 'login' && (
-            <p className="muted small">
-              Demo: {role === 'rep' ? 'Ramesh 90000 00001 · Suresh 90000 00002 · Vikas 90000 00003' : role === 'shop' ? 'Sharma 98230 41231 · Gupta 99220 73453 · Deshmukh 93730 11457' : 'Agarwal ji 90000 00009'}
-            </p>
+          {mode === 'login' && !sent && (
+            <div className="muted small">
+              <button type="button" className="link small" onClick={() => setDemo(!demo)}>{demo ? '▾' : '▸'} {t('demo_accounts')}</button>
+              {demo && (
+                <div className="demo-list">
+                  {users.filter((u) => u.role === role && u.phone).slice(0, 4).map((u) => <button type="button" key={u.id} onClick={() => setId(u.phone!)}>{u.name}</button>)}
+                </div>
+              )}
+            </div>
           )}
         </form>
       )}

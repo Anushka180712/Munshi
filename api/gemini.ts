@@ -1,13 +1,13 @@
 // POST /api/gemini  { task: 'reply-intent' | 'summary' | 'tts', ... }
 // One endpoint for all non-realtime Gemini calls. Key stays on the server.
-const TEXT_MODELS = (process.env.TEXT_MODELS || 'gemini-3.8-flash,gemini-3.5-flash,gemini-flash-latest,gemini-2.5-flash')
+const TEXT_MODELS = (process.env.TEXT_MODELS || 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 // Each TTS model has its own small free daily quota, so we fall back through several.
 // Short yes/no task: try the fast lite models first.
-const FAST_MODELS = (process.env.FAST_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest').split(',').map((s) => s.trim()).filter(Boolean).concat(TEXT_MODELS);
-const TTS_MODELS = (process.env.TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts')
+const FAST_MODELS = (process.env.FAST_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3.6-flash').split(',').map((s) => s.trim()).filter(Boolean).concat(TEXT_MODELS);
+const TTS_MODELS = (process.env.TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);

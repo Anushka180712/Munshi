@@ -6,7 +6,7 @@ import { SHOPS, PRODUCTS, USERS, LINKS, type Shop, type Product, type User, type
 import type { LangKey } from '../i18n';
 
 export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
-export type ChatMsg = { id: string; from: 'rep' | 'shop'; text: string; at: number; voiceId?: string };
+export type ChatMsg = { id: string; from: 'rep' | 'shop' | 'malik'; text: string; at: number; voiceId?: string };
 
 export type Confirmation = {
   method: 'tap' | 'voice';
@@ -32,12 +32,16 @@ export type DraftStatus =
   | 'committed' // saved to books
   | 'cancelled';
 
+export type SpecialReq = { id: string; text: string; qty?: string; by?: { date: string; label: string }; status: 'asked' | 'ok' | 'no' };
+
 export type Draft = {
   id: string;
   shopId: string;
   repId?: string;
   items: LineItem[];
   messages?: ChatMsg[];
+  /** Things not in the price list ("10 kg chocolate in 6 days?"). The shopkeeper says yes or no. */
+  requests?: SpecialReq[];
   orderTotal: number;
   payment: { amount: number; mode: 'cash' | 'upi' | 'cheque' | 'none' };
   nextVisit: { date: string; label: string } | null;

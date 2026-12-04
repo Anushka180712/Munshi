@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { DEPOT } from '../backend/seed';
@@ -41,7 +41,7 @@ function ConsoleInner({ mode }: { mode: 'owner' | 'admin' }) {
   const pending = scoped.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length;
   const all: { id: Tab; label: string; icon: string; badge?: number }[] = [
     { id: 'team', label: 'Team sales', icon: 'user', badge: scoped.users.filter((u) => u.role === 'rep' && u.teamStatus === 'requested').length },
-    { id: 'owner', label: 'Approvals', icon: 'shield', badge: pending },
+    { id: 'owner', label: 'Orders', icon: 'shield', badge: pending },
     { id: 'books', label: 'Books', icon: 'book' },
     { id: 'agent', label: 'Agent actions', icon: 'bolt' },
     { id: 'latency', label: 'Latency', icon: 'clock' },
@@ -279,15 +279,6 @@ function Owner() {
   const cash = committed.reduce((a, d) => a + d.payment.amount, 0);
   const sales = committed.reduce((a, d) => a + d.orderTotal, 0);
 
-  const decide = (id: string, ok: boolean) => {
-    ownerDecide(id, ok);
-    notifyRep(
-      ok
-        ? `[EVENT] The owner APPROVED the credit for ${id}. Now send it to the shopkeeper (request_shopkeeper_confirmation) and tell the rep in one line.`
-        : `[EVENT] The owner REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new list.`,
-      s.drafts.find((d) => d.id === id)?.repId
-    );
-  };
 
   const summary = async () => {
     setBusy(true); setErr('');
@@ -328,24 +319,9 @@ function Owner() {
       <div className="stat-row">
         <Stat label="Sales today" v={inr(sales)} />
         <Stat label="Cash collected" v={inr(cash)} />
-        <Stat label="Verified entries" v={committed.length} />
-        <Stat label="Waiting on you" v={approvals.length} tone={approvals.length ? 'warn' : ''} />
+        <Stat label="To approve" v={approvals.length} tone={approvals.length ? 'warn' : ''} />
       </div>
-      <h4>Needs your approval</h4>
-      {!approvals.length && <Empty text="Nothing pending. Exceptions (like crossing a credit limit) land here for a human decision." />}
-      {approvals.map((d) => {
-        const sh = s.shops.find((x) => x.id === d.shopId)!;
-        return (
-          <div className="approval" key={d.id}>
-            <div className="appr-h"><Icon name="alert" size={16} /> {sh.name} · {d.id}</div>
-            <p>{d.ownerApproval?.reason}. Order {inr(d.orderTotal)}, paid {inr(d.payment.amount)}.</p>
-            <div className="appr-actions">
-              <button className="btn ok" onClick={() => decide(d.id, true)}><Icon name="check" size={15} /> Approve credit</button>
-              <button className="btn" onClick={() => decide(d.id, false)}><Icon name="x" size={15} /> Reject</button>
-            </div>
-          </div>
-        );
-      })}
+      <OrdersBoard />
       <RouteCard />
       <h4>8 PM spoken summary</h4>
       <div className="summary-box">
@@ -361,6 +337,73 @@ function Owner() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Malik: every order from the team in one list. Approve one, or tick several and approve together. */
+function OrdersBoard() {
+  const s = useScoped();
+  const ownerId = useContext(ScopeCtx);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | 'pending' | 'shop' | 'done'>('all');
+  const rep = (id?: string) => s.users.find((u) => u.id === id)?.name || '—';
+  const shop = (id: string) => s.shops.find((x) => x.id === id);
+  const orders = s.drafts.filter((d) => d.status !== 'draft').sort((a, b) => b.updatedAt - a.updatedAt);
+  const pending = orders.filter((d) => d.status === 'owner_approval');
+  const shown = orders.filter((d) => filter === 'all' ? d.status !== 'cancelled' : filter === 'pending' ? d.status === 'owner_approval' : filter === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : ['committed', 'cancelled', 'disputed'].includes(d.status));
+  const toggle = (id: string) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const approveSel = () => { sel.forEach((id) => ownerDecide(id, true)); setSel(new Set()); };
+  const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return (
+    <>
+      <div className="ob-head">
+        <h4>Orders from your team</h4>
+        <div className="filters">
+          {([['all', 'All'], ['pending', `To approve${pending.length ? ` (${pending.length})` : ''}`], ['shop', 'At shop'], ['done', 'Done']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
+        </div>
+      </div>
+      {!!sel.size && ownerId && <button className="btn ok" onClick={approveSel}><Icon name="check" size={15} /> Approve {sel.size} selected</button>}
+      {!shown.length && <Empty text={filter === 'pending' ? 'Nothing to approve.' : 'No orders yet. When your reps send a list, it comes here first.'} />}
+      <ul className="ob-list">
+        {shown.map((d) => {
+          const sh = shop(d.shopId);
+          const isP = d.status === 'owner_approval';
+          return (
+            <li key={d.id} className={`ob-row ${isP ? 'pending' : ''}`}>
+              <div className="ob-top" onClick={() => setOpen(open === d.id ? null : d.id)}>
+                {isP && ownerId && <input type="checkbox" checked={sel.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} aria-label="Select" />}
+                <div className="ob-main">
+                  <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
+                  <div className="muted small">{rep(d.repId)} · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
+                </div>
+                <div className="ob-amt"><b>{inr(d.orderTotal)}</b><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></div>
+              </div>
+              {open === d.id && (
+                <div className="ob-detail">
+                  <ul>
+                    {d.items.map((i) => (
+                      <li key={i.sku} className={i.off || i.unavailable ? 'off' : ''}>
+                        {isP && ownerId ? <input type="checkbox" checked={!i.off} onChange={(e) => setRepTick(d.id, i.sku, e.target.checked)} aria-label={i.name} /> : null}
+                        <span>{i.qty} {i.unit} {i.name}</span><span>{inr(i.amount)}</span>
+                      </li>
+                    ))}
+                    {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
+                  </ul>
+                  <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
+                  {isP && ownerId && (
+                    <div className="appr-actions">
+                      <button className="btn ok" onClick={() => ownerDecide(d.id, true)}><Icon name="check" size={15} /> Approve & send to shop</button>
+                      <button className="btn" onClick={() => { const why = prompt('Reason (optional)') || undefined; ownerDecide(d.id, false, why); }}><Icon name="x" size={15} /> Reject</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 

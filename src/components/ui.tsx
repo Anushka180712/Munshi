@@ -42,7 +42,7 @@ export const STATUS_KEY: Record<Draft['status'], StrKey> = {
 
 export const STATUS_LABEL: Record<Draft['status'], string> = {
   draft: 'Writing the list',
-  owner_approval: 'Waiting for owner (malik)',
+  owner_approval: 'To approve',
   awaiting_shopkeeper: 'Waiting for shopkeeper',
   shop_verified: 'Shopkeeper checked — your final OK',
   confirmed: 'Shopkeeper confirmed',
@@ -53,11 +53,13 @@ export const STATUS_LABEL: Record<Draft['status'], string> = {
 
 /** The three-step "Do-taraf haan" progress: rep yes → shopkeeper yes → saved. */
 export function HaanSteps({ d }: { d: Draft }) {
-  const repYes = ['awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
+  const malikYes = ['awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
+  const repYes = ['owner_approval', 'awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
   const shopYes = ['shop_verified', 'confirmed', 'committed'].includes(d.status);
   const saved = d.status === 'committed';
   const steps = [
-    { label: 'Rep', done: repYes, active: d.status === 'draft' || d.status === 'owner_approval' },
+    { label: 'Rep', done: repYes, active: d.status === 'draft' },
+    { label: 'Malik', done: malikYes, active: d.status === 'owner_approval' },
     { label: 'Shopkeeper', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
     { label: d.status === 'shop_verified' ? 'Rep: final OK' : 'Saved', done: saved, active: d.status === 'confirmed' || d.status === 'shop_verified' },
   ];

@@ -1,7 +1,7 @@
 // The rep's live order list: fills in while the rep talks, editable by hand, Send when done.
 import { useEffect, useRef, useState } from 'react';
 import { useStore, store, inr, type Draft } from '../backend/store';
-import { shopSells, cancelEntry } from '../backend/api';
+import { shopSells, cancelEntry, removeSpecialRequest } from '../backend/api';
 import { activeList, addToList, setQty, sendList, tick, finalOk, changeList } from '../backend/orderList';
 import { live } from '../lib/live';
 import { useT } from '../strings';
@@ -20,7 +20,7 @@ export function Messages({ d }: { d: Draft }) {
       {d.messages.map((m) => (
         <li key={m.id} className={`msg from-${m.from}`}>
           {m.voiceId && <VoicePlay id={m.voiceId} />}
-          <span>{m.text}</span>
+          <span>{m.from === 'malik' ? <b>Malik: </b> : null}{m.text}</span>
           <time>{time(m.at)}</time>
         </li>
       ))}
@@ -78,7 +78,7 @@ export function OrderList() {
       </div>
       {open && (
         <>
-          {!d?.items.length && <p className="muted small ol-empty">{t('list_empty')}</p>}
+          {!d?.items.length && !d?.requests?.length && <p className="muted small ol-empty">{t('list_empty')}</p>}
           {!!d?.items.length && (
             <ul className="ol-items">
               {d.items.map((i) => (
@@ -96,6 +96,17 @@ export function OrderList() {
                 </li>
               ))}
               <li className="ol-total"><span>Total{d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode}` : ''}{d.nextVisit ? ` · ↻ ${d.nextVisit.label}` : ''}</span><b>{inr(d.orderTotal)}</b></li>
+            </ul>
+          )}
+          {!!d?.requests?.length && (
+            <ul className="ol-reqs">
+              {d.requests.map((r) => (
+                <li key={r.id} className={`req st-${r.status}`}>
+                  <span>📝 {r.qty ? <b>{r.qty} </b> : null}{r.text}{r.by ? ` · ${r.by.label}` : ''}</span>
+                  <span className="req-st">{r.status === 'ok' ? '✓ ' + t('req_ok') : r.status === 'no' ? '✗ ' + t('req_no') : sent ? t('req_asked') : ''}</span>
+                  {editable && <button className="link" aria-label="Remove" onClick={() => removeSpecialRequest(d.id, r.id)}>✕</button>}
+                </li>
+              ))}
             </ul>
           )}
           {d?.notes.length ? <div className="draft-notes"><Icon name="alert" size={13} /> {d.notes.join(' · ')}</div> : null}
@@ -124,7 +135,7 @@ export function OrderList() {
             </div>
           )}
           {err && <div className="err">{err}</div>}
-          {d && d.status === 'draft' && d.items.some((i) => !i.off) && (
+          {d && d.status === 'draft' && (d.items.some((i) => !i.off) || !!d.requests?.length) && (
             <button className="btn-a ok big" onClick={send}><Icon name="send" size={16} /> {t('send_list')}</button>
           )}
           {d && d.status !== 'draft' && d.status !== 'shop_verified' && (

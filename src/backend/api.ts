@@ -1,6 +1,6 @@
 // Backend operations (books live in the synced store). Each one is what a production API would do,
 // with the same guards a production system needs (no commit without a verified two-sided yes).
-import { store, log, metric, inr, notifyRep, currentRepId, linkOf, type Draft, type LineItem, type Confirmation, type State } from './store';
+import { store, log, metric, inr, notifyRep, currentRepId, linkOf, type Draft, type LineItem, type SpecialReq, type Confirmation, type State } from './store';
 import type { Link } from './seed';
 import { LOCATIONS, NETWORKS, DEPOT } from './seed';
 import { brand } from '../../brand.config';
@@ -114,7 +114,7 @@ export function lookupProducts(names: string[], shopId?: string) {
     const ranked = s.products.map((p) => ({ p, score: bestSim(q, [p.name, ...p.aliases]) })).sort((a, b) => b.score - a.score);
     const best = ranked[0];
     if (!best || best.score < 0.42) {
-      return { query: q, found: false, message: 'Not in the price list. Ask the rep to repeat or pick one.', suggestions: ranked.slice(0, 3).map((x) => x.p.name) };
+      return { query: q, found: false, message: 'Not in the price list. If the name was clear, offer to add it as a special request (add_special_request) instead of refusing. If it sounded garbled, ask the rep to repeat.', suggestions: ranked.slice(0, 3).map((x) => x.p.name) };
     }
     const p = best.p;
     if (shop && !shopSells(shop, p.sku)) {
@@ -220,6 +220,7 @@ export function prepareEntry(a: PrepareArgs) {
     changes,
     repId: prev?.repId ?? rep,
     messages: prev?.messages ?? [],
+    requests: prev?.requests,
     status: prev && (prev.status === 'awaiting_shopkeeper' || prev.status === 'owner_approval') ? prev.status : 'draft', // after shopkeeper changes, editing starts a new round
     wa: prev?.status === 'awaiting_shopkeeper' ? prev.wa : undefined,
     createdAt: prev?.createdAt ?? now,
@@ -272,15 +273,48 @@ export function requestOwnerApproval(draftId: string, reason: string) {
   return { ok: true, status: 'pending', malik: malik.name, message: 'Owner has been notified on the dashboard. Tell the rep we are waiting for the owner. You will get an [EVENT] when the owner decides.' };
 }
 
-export function ownerDecide(draftId: string, approve: boolean) {
-  store.set((s) => {
-    const x = s.drafts.find((y) => y.id === draftId);
-    if (!x || !x.ownerApproval) return;
-    x.ownerApproval.status = approve ? 'approved' : 'rejected';
-    x.ownerApproval.at = Date.now();
-    x.status = approve ? 'draft' : 'cancelled';
+/** Every order: rep → malik → shopkeeper. With no malik (independent rep) it goes straight to the shopkeeper. */
+export function sendOrder(draftId: string) {
+  const s = store.get();
+  const d = s.drafts.find((x) => x.id === draftId);
+  if (!d) return { ok: false, error: 'Unknown draft' };
+  if (d.status === 'owner_approval') return { ok: true, status: 'with_malik', message: 'Already with the malik. Do not send again.' };
+  if (d.status !== 'draft') return { ok: false, error: `This list is already ${d.status}.` };
+  const malik = d.repId ? ownerOf(d.repId) : undefined;
+  if (!malik || d.ownerApproval?.status === 'approved') return requestShopkeeperConfirmation(draftId);
+  if (!d.items.some((i) => !i.off) && !d.payment.amount && !d.requests?.length) return { ok: false, error: 'Nothing to send: every item is unticked.' };
+  store.set((st) => {
+    const x = st.drafts.find((y) => y.id === draftId)!;
+    x.items = x.items.filter((i) => !i.off);
+    x.orderTotal = sumItems(x.items);
+    x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
+    x.status = 'owner_approval';
+    x.ownerApproval = { reason: 'Order review', status: 'pending' };
+    x.updatedAt = Date.now();
   });
-  log('approval', approve ? 'Owner APPROVED credit' : 'Owner REJECTED credit', { ok: approve });
+  log('approval', `Order sent to malik ${malik.name}`, { ok: true, detail: draftId });
+  return { ok: true, status: 'with_malik', malik: malik.name, message: `Sent to malik ${malik.name}. After the malik approves it goes to the shopkeeper's app automatically. Tell the rep in a few words. Do not send again.` };
+}
+
+/** Malik approves (with any items he unticked removed) → goes on to the shopkeeper. Or rejects. */
+export function ownerDecide(draftId: string, approve: boolean, note?: string) {
+  const d0 = store.get().drafts.find((y) => y.id === draftId);
+  if (!d0 || d0.status !== 'owner_approval') return { ok: false };
+  store.set((s) => {
+    const x = s.drafts.find((y) => y.id === draftId)!;
+    x.ownerApproval = { ...(x.ownerApproval || { reason: 'Order review' }), status: approve ? 'approved' : 'rejected', at: Date.now() };
+    x.status = approve ? 'draft' : 'cancelled';
+    if (note) x.messages = [...(x.messages || []), { id: store.nextId('MSG'), from: 'malik', text: note, at: Date.now() }];
+  });
+  log('approval', approve ? 'Malik approved the order' : 'Malik rejected the order', { ok: approve, detail: draftId });
+  const sh = store.get().shops.find((x) => x.id === d0.shopId);
+  if (approve) {
+    const r = requestShopkeeperConfirmation(draftId);
+    notifyRep(`[EVENT] The malik APPROVED the order for ${sh?.name}; it is now in the shopkeeper's app. Tell the rep in one short line. Do not send again.`, d0.repId);
+    return r;
+  }
+  notifyRep(`[EVENT] The malik did NOT approve the order for ${sh?.name}${note ? ` (${note})` : ''}; it is cancelled. Tell the rep in one line.`, d0.repId);
+  return { ok: true };
 }
 
 // ───────────────────────── Shopkeeper's Munshi app (push; WhatsApp only as backup) ─────────────────────────
@@ -292,7 +326,7 @@ export function requestShopkeeperConfirmation(draftId: string) {
     log('guard', 'Blocked: owner approval pending', { ok: false, detail: d.id });
     return { ok: false, blocked: true, error: 'Owner approval is still pending. Wait for it.' };
   }
-  if (!d.items.some((i) => !i.off) && !d.payment.amount) return { ok: false, error: 'Nothing to send: every item is unticked.' };
+  if (!d.items.some((i) => !i.off) && !d.payment.amount && !d.requests?.length) return { ok: false, error: 'Nothing to send: every item is unticked.' };
   const shop = s.shops.find((x) => x.id === d.shopId)!;
   const network = s.settings.network;
   const net = NETWORKS[network];
@@ -725,7 +759,8 @@ export function inviteRep(ownerId: string, idText: string, name?: string) {
   const key = isEmail ? idText.trim().toLowerCase() : normPhone(idText);
   if (!isEmail && key.length !== 10) return { ok: false, error: 'Enter a 10-digit mobile number or an email' };
   const u = st.users.find((x) => x.role === 'rep' && (isEmail ? x.email?.toLowerCase() === key : x.phone === key));
-  if (u && u.ownerId && u.ownerId !== ownerId && u.teamStatus === 'active') return { ok: false, error: `${u.name} is already in another team` };
+  if (u && u.ownerId && u.ownerId !== ownerId && u.teamStatus) return { ok: false, error: u.teamStatus === 'active' ? `${u.name} is already in another malik's team. A rep can be in only one team.` : `${u.name} already has a pending request with another malik.` };
+  if (u?.ownerId === ownerId && u.teamStatus === 'requested') { respondTeam(u.id, true); return { ok: true, user: u, joined: true }; }
   if (u?.ownerId === ownerId && u.teamStatus === 'active') return { ok: true, user: u, already: true };
   store.set((s) => {
     if (u) { const x = s.users.find((y) => y.id === u.id)!; x.ownerId = ownerId; x.teamStatus = 'invited'; }
@@ -740,6 +775,73 @@ export function respondTeam(repId: string, accept: boolean) {
 export function removeFromTeam(repId: string) {
   store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = undefined; u.teamStatus = undefined; });
 }
+/** Anyone edits their own name, mobile/email and (malik) company. The id must stay unique for that role. */
+export function updateProfile(userId: string, d: { name: string; id: string; company?: string }) {
+  const st = store.get();
+  const u = st.users.find((x) => x.id === userId);
+  if (!u) return { ok: false, error: 'Unknown user' };
+  const name = d.name.trim();
+  if (!name) return { ok: false, error: 'Name is required' };
+  const isEmail = d.id.includes('@');
+  const key = isEmail ? d.id.trim().toLowerCase() : normPhone(d.id);
+  if (!isEmail && key.length !== 10) return { ok: false, error: 'Enter a 10-digit mobile number or an email' };
+  if (st.users.some((x) => x.id !== userId && x.role === u.role && (isEmail ? x.email?.toLowerCase() === key : x.phone === key))) return { ok: false, error: 'This number/email is already used by another account' };
+  store.set((s) => {
+    const x = s.users.find((y) => y.id === userId)!;
+    x.name = name;
+    if (isEmail) x.email = key; else x.phone = key;
+    if (x.role === 'owner') x.company = d.company?.trim() || undefined;
+    if (x.shopId) { const sh = s.shops.find((y) => y.id === x.shopId); if (sh) { sh.owner = name; if (!isEmail) sh.phone = key; } }
+    if (s.session?.userId === userId) s.session.name = name;
+  });
+  return { ok: true };
+}
+
+/** Anything outside the price list goes to the shopkeeper as a special request line. Creates the list if needed. */
+export function addSpecialRequest(a: { draft_id?: string; shop_id?: string; text: string; qty?: string; needed_by?: string }) {
+  const text = String(a.text || '').trim();
+  if (!text) return { ok: false, error: 'What is the request?' };
+  let s = store.get();
+  let d = a.draft_id ? s.drafts.find((x) => x.id === a.draft_id) : s.drafts.find((x) => x.id === s.activeDraftId && !['committed', 'cancelled'].includes(x.status));
+  if (!d || ['committed', 'cancelled'].includes(d.status)) {
+    const r: any = prepareEntry({ shop_id: a.shop_id || s.focusShopId || '', items: [] });
+    if (!r.ok) return r;
+    s = store.get();
+    d = s.drafts.find((x) => x.id === r.draft_id)!;
+  }
+  let by: SpecialReq['by'];
+  if (a.needed_by) { const dt = new Date(a.needed_by + 'T10:00:00'); if (!isNaN(+dt)) by = { date: a.needed_by, label: formatDate(a.needed_by) }; }
+  const req: SpecialReq = { id: store.nextId('REQ'), text, qty: a.qty ? String(a.qty) : undefined, by, status: 'asked' };
+  const id = d.id;
+  store.set((st) => { const x = st.drafts.find((y) => y.id === id)!; x.requests = [...(x.requests || []), req]; x.updatedAt = Date.now(); st.activeDraftId = id; });
+  return { ok: true, draft_id: id, request: `${req.qty ? req.qty + ' ' : ''}${text}${by ? ', by ' + by.label : ''}`, next_step: 'Say in a few words that it is noted as a special request for the shopkeeper. It goes with the list when the rep sends it.' };
+}
+export function removeSpecialRequest(draftId: string, reqId: string) {
+  store.set((st) => { const x = st.drafts.find((y) => y.id === draftId); if (x) x.requests = (x.requests || []).filter((r) => r.id !== reqId); });
+}
+/** Shopkeeper: yes / no on a special request. The rep hears about it. */
+export function answerSpecialRequest(draftId: string, reqId: string, ok: boolean) {
+  let txt = '';
+  store.set((st) => { const x = st.drafts.find((y) => y.id === draftId); const r = x?.requests?.find((y) => y.id === reqId); if (r) { r.status = ok ? 'ok' : 'no'; txt = `${r.qty ? r.qty + ' ' : ''}${r.text}`; x!.updatedAt = Date.now(); } });
+  const d = store.get().drafts.find((y) => y.id === draftId);
+  if (txt) notifyRep(`The shopkeeper answered the special request "${txt}": ${ok ? 'YES, they can take it' : 'NO'}. Tell the rep in a few words.`, d?.repId);
+}
+
+/** The rep's own linked shops, for "kaun kaun si dukaan hai?". */
+export function myShops(query = '') {
+  const s = store.get();
+  const rep = currentRepId();
+  const q = query.trim().toLowerCase();
+  const list = s.links.filter((l) => l.repId === rep && l.status === 'connected')
+    .map((l) => s.shops.find((x) => x.id === l.shopId)!).filter(Boolean)
+    .filter((sh) => !q || `${sh.name} ${sh.owner} ${sh.area}`.toLowerCase().includes(q) || bestSim(q, [sh.name, sh.area, sh.owner]) > 0.45);
+  return {
+    count: list.length,
+    shops: list.slice(0, 10).map((sh) => ({ shop_id: sh.id, name: sh.name, owner: sh.owner, area: sh.area, due: sh.balance })),
+    say: list.length ? 'Say the shop names with area in ONE short line (max 6), then ask which one. When the rep picks, call find_shop with that name.' : 'The rep has no linked shops yet. Tell them to add shops from the Shops tab (Find shops).',
+  };
+}
+
 /** Rep looks for a malik by name, company or mobile. */
 export function findOwners(q: string) {
   const s = store.get();
@@ -749,6 +851,8 @@ export function findOwners(q: string) {
 }
 /** Rep asks to join a malik's team. The malik accepts in Team. */
 export function requestJoinOwner(repId: string, ownerId: string) {
+  const me = store.get().users.find((x) => x.id === repId);
+  if (me?.teamStatus === 'active' && me.ownerId !== ownerId) return { ok: false, error: 'You are already in a team. Leave it first.' };
   store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = ownerId; u.teamStatus = 'requested'; });
   log('approval', 'Rep asked to join a team', { ok: true });
   return { ok: true };
@@ -837,6 +941,11 @@ export function browseCatalog(query = '', shopId?: string) {
   const s = store.get();
   const shop = s.shops.find((x) => x.id === (shopId || s.focusShopId));
   const q = query.toLowerCase().trim();
+  // "Kya kya hai?" → only the kinds of goods (biscuit, namkeen, atta…), never a list of brands.
+  if (!q || /^(all|everything|sab|sabhi|kya kya|kuch bhi|list)$/.test(q)) {
+    const cats = Array.from(new Set(s.products.filter((p) => !shop || shopSells(shop, p.sku)).map((p) => p.category || 'other')));
+    return { shop: shop?.name, categories: cats, say: 'Say only these CATEGORIES in one short line (e.g. "Biscuit, namkeen, atta, tel, chai, cheeni"). Do NOT name brands. Ask what they need. Brands only when the rep asks about one category.' };
+  }
   const hits = s.products
     .filter((p) => !shop || shopSells(shop, p.sku))
     .filter((p) => !q || [p.name, p.brand, p.category || '', ...p.aliases].join(' ').toLowerCase().includes(q) || bestSim(q, [p.name, p.category || '', ...p.aliases]) > 0.45);
