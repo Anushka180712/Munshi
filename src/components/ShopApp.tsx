@@ -5,7 +5,7 @@ import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
 import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
-import { MapView, myLocation, gmapsLink } from './MapView';
+import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
 import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
 import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
@@ -351,7 +351,7 @@ export function ShopDetails({ shopId }: { shopId: string }) {
       <div className="card-h">🏪 {t('shop_details')}</div>
       <label>{t('shop_name')}<input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setMsg(''); }} required /></label>
       <label>{t('owner_name')}<input value={f.owner} onChange={(e) => { setF({ ...f, owner: e.target.value }); setMsg(''); }} /></label>
-      <label>{t('area')}<input value={f.area} onChange={(e) => { setF({ ...f, area: e.target.value }); setMsg(''); }} /></label>
+      <label>{t('area')}<AreaInput value={f.area} onChange={(v) => { setF({ ...f, area: v }); setMsg(''); }} placeholder={t('area_type')} /></label>
       <label>{t('phone')}<input value={`+91 ${shop.phone}`} disabled /></label>
       <p className="muted small">{t('phone_fixed')}</p>
       <button className="btn-a ok" disabled={!dirty || !f.name.trim()}>{t('save')}</button>

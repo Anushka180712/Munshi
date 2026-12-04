@@ -23,7 +23,11 @@ export type Shop = {
 export type Role = 'rep' | 'shop' | 'owner' | 'admin';
 export type User = { id: string; role: Role; name: string; phone?: string; email?: string; shopId?: string; createdAt: number; updatedAt?: number;
   /** Reps: the owner (malik) whose team they are in. teamStatus 'invited' until the rep accepts. */
-  ownerId?: string; teamStatus?: 'invited' | 'requested' | 'active'; company?: string };
+  ownerId?: string; teamStatus?: 'invited' | 'requested' | 'active'; company?: string;
+  /** Maliks who invited this rep and are waiting for an answer (a rep can have several invites, joins one). */
+  invites?: string[];
+  /** UPI ID that collections go to (malik's, or the rep's own if independent). */
+  upiId?: string };
 
 /** A rep ↔ shop connection. Both sides must say yes before orders can flow. */
 export type Link = { id: string; repId: string; shopId: string; status: 'pending' | 'connected' | 'denied' | 'blocked' | 'removed'; requestedBy: 'rep' | 'shop'; at: number; updatedAt?: number;

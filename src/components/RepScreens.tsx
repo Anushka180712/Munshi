@@ -99,7 +99,7 @@ function Collect({ shopId }: { shopId: string }) {
             {(['upi', 'cash', 'cheque'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{m.toUpperCase()}</button>)}
           </div>
           <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
-          {mode === 'upi' && +amt > 0 && <UpiQr link={upiLink(+amt, shop.id)} />}
+          {mode === 'upi' && +amt > 0 && (upiLink(+amt, shop.id) ? <UpiQr link={upiLink(+amt, shop.id)} /> : <p className="note">{t('no_upi')}</p>)}
           <div className="row-btns">
             <button className="btn-a ok" onClick={() => { const r = receivePayment(shopId, +amt, mode, rep); if (r.ok) setOpen(false); }}>✓ {t('got_money')}</button>
             <button className="btn-a ghost-btn" onClick={() => setOpen(false)}>✕</button>

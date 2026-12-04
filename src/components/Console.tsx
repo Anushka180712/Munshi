@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { DEPOT } from '../backend/seed';
@@ -16,8 +16,9 @@ type Tab = 'agent' | 'latency' | 'books' | 'owner' | 'lab' | 'team' | 'people';
 const ScopeCtx = createContext<string | undefined>(undefined);
 function scope(s: State, ownerId?: string): State {
   if (!ownerId) return s;
-  const team = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId).map((u) => u.id));
-  const active = new Set(s.users.filter((u) => team.has(u.id) && u.teamStatus === 'active').map((u) => u.id));
+  const team = new Set(s.users.filter((u) => u.role === 'rep' && (u.ownerId === ownerId || u.invites?.includes(ownerId))).map((u) => u.id));
+  const active0 = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active').map((u) => u.id));
+  const active = active0;
   const drafts = s.drafts.filter((d) => d.repId && active.has(d.repId));
   const links = s.links.filter((l) => active.has(l.repId));
   const shopIds = new Set([...links.filter((l) => l.status === 'connected').map((l) => l.shopId), ...drafts.map((d) => d.shopId)]);
@@ -30,13 +31,25 @@ function useScoped() {
   return useMemo(() => scope(s, ownerId), [s, ownerId]);
 }
 
-export function Console({ mode = 'admin' }: { mode?: 'owner' | 'admin' }) {
+export function Console({ mode = 'admin', only }: { mode?: 'owner' | 'admin'; only?: 'team' | 'owner' | 'books' }) {
   const ownerId = useStore((s) => (s.session?.role === 'owner' ? s.session.userId : undefined));
-  return <ScopeCtx.Provider value={mode === 'owner' ? ownerId : undefined}><ConsoleInner mode={mode} /></ScopeCtx.Provider>;
+  return <ScopeCtx.Provider value={mode === 'owner' ? ownerId : undefined}><ConsoleInner mode={mode} only={only} /></ScopeCtx.Provider>;
 }
 
-function ConsoleInner({ mode }: { mode: 'owner' | 'admin' }) {
-  const [tab, setTab] = useState<Tab>(mode === 'owner' ? 'team' : 'agent');
+/** Badges for the malik's bottom bar: orders to approve, reps asking to join. */
+export function useOwnerBadges(ownerId: string) {
+  return useStore((s) => {
+    const mine = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active').map((u) => u.id));
+    return {
+      orders: s.drafts.filter((d) => d.status === 'owner_approval' && d.repId && mine.has(d.repId)).length,
+      team: s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'requested').length,
+    };
+  });
+}
+
+function ConsoleInner({ mode, only }: { mode: 'owner' | 'admin'; only?: Tab }) {
+  const [tab0, setTab] = useState<Tab>(mode === 'owner' ? 'team' : 'agent');
+  const tab = only ?? tab0;
   const scoped = useScoped();
   const pending = scoped.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length;
   const all: { id: Tab; label: string; icon: string; badge?: number }[] = [
@@ -51,14 +64,14 @@ function ConsoleInner({ mode }: { mode: 'owner' | 'admin' }) {
   const tabs = mode === 'owner' ? all.filter((x) => ['team', 'owner', 'books'].includes(x.id)) : all;
   return (
     <div className="console">
-      <div className="console-tabs" role="tablist" aria-label="Dashboard sections">
+      {!only && <div className="console-tabs" role="tablist" aria-label="Dashboard sections">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <Icon name={t.icon} size={15} /> {t.label}
             {!!t.badge && <span className="badge">{t.badge}</span>}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="console-body">
         {tab === 'agent' && <Timeline />}
         {tab === 'latency' && <Latency />}
@@ -275,24 +288,27 @@ function Owner() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const approvals = s.drafts.filter((d) => d.status === 'owner_approval' && d.ownerApproval?.status === 'pending');
-  const committed = s.drafts.filter((d) => d.status === 'committed');
+  const committed = s.drafts.filter((d) => d.status === 'committed' && (d.committedAt ?? d.updatedAt) >= new Date().setHours(0, 0, 0, 0));
   const cash = committed.reduce((a, d) => a + d.payment.amount, 0);
   const sales = committed.reduce((a, d) => a + d.orderTotal, 0);
 
 
+  const me = s.users.find((u) => u.id === s.session?.userId);
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  const todays = s.drafts.filter((d) => d.status !== 'draft' && d.updatedAt >= dayStart);
+  const entry = (d: (typeof s.drafts)[number]) => ({ shop: s.shops.find((x) => x.id === d.shopId)?.name, status: d.status, items: d.items.map((i) => `${i.qty} ${i.unit} ${i.name}`), order: d.orderTotal, paid: d.payment.amount, mode: d.payment.mode, balance: d.newBalance, confirmation: d.confirmation?.reason });
   const summary = async () => {
     setBusy(true); setErr('');
     const t0 = performance.now();
     const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name;
     const data = {
       date: new Date().toDateString(),
-      rep: brand.repName,
-      entries: s.drafts.map((d) => ({ shop: shopName(d.shopId), status: d.status, items: d.items.map((i) => `${i.qty} peti ${i.name}`), order: d.orderTotal, paid: d.payment.amount, mode: d.payment.mode, balance: d.newBalance, nextVisit: d.nextVisit?.label, confirmation: d.confirmation?.reason })),
-      lowStock: s.products.filter((p) => p.stockPeti < 10).map((p) => `${p.name}: ${p.stockPeti} peti`),
+      entries: todays.map((d) => ({ rep: s.users.find((u) => u.id === d.repId)?.name, ...entry(d) })),
+      payments: s.payments.filter((p) => p.status === 'received' && p.at >= dayStart).map((p) => ({ shop: shopName(p.shopId), amount: p.amount, mode: p.mode })),
       nearCreditLimit: s.shops.filter((x) => x.balance / x.creditLimit > 0.8).map((x) => `${x.name} ${inr(x.balance)}/${inr(x.creditLimit)}`),
     };
     try {
-      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', data, company: brand.company, owner: brand.ownerName, voice: 'Kore' }) });
+      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', data, company: me?.company || 'your business', owner: me?.name || 'Malik ji', voice: 'Kore' }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const ms = performance.now() - t0;
@@ -322,12 +338,13 @@ function Owner() {
         <Stat label="To approve" v={approvals.length} tone={approvals.length ? 'warn' : ''} />
       </div>
       <OrdersBoard />
-      <RouteCard />
-      <h4>8 PM spoken summary</h4>
+      <h4>Today's summary</h4>
       <div className="summary-box">
-        <button className="btn primary" onClick={summary} disabled={busy}>
-          <Icon name="play" size={15} /> {busy ? 'Munshi is preparing…' : `Play today's summary for ${brand.ownerName}`}
-        </button>
+        {!todays.length ? <Empty text="No orders today yet. The spoken summary is ready once your team books orders." /> : (
+          <button className="btn primary" onClick={summary} disabled={busy}>
+            <Icon name="play" size={15} /> {busy ? 'Munshi is preparing…' : 'Hear today\'s summary'}
+          </button>
+        )}
         {err && <div className="err">{err}</div>}
         {s.ownerSummary && (
           <blockquote className="summary-text">
@@ -471,6 +488,7 @@ function Team() {
   const [invName, setInvName] = useState('');
   const [msg, setMsg] = useState('');
   const reps = s.users.filter((u) => u.role === 'rep');
+  const isInv = (r: (typeof reps)[number]) => !!ownerId && !(r.ownerId === ownerId && r.teamStatus) && !!r.invites?.includes(ownerId);
   const shopOf = (id: string) => s.shops.find((x) => x.id === id);
   const done = s.drafts.filter((d) => d.status === 'committed');
   const invite = () => { const r = inviteRep(ownerId!, inv, invName); setMsg(r.ok ? '✓ Invite sent — the rep accepts it in their app (Me)' : r.error!); if (r.ok) { setInv(''); setInvName(''); } };
@@ -491,13 +509,13 @@ function Team() {
         const shops = s.links.filter((l) => l.repId === r.id && l.status === 'connected').map((l) => shopOf(l.shopId)).filter(Boolean);
         const waiting = s.drafts.filter((d) => d.repId === r.id && ['awaiting_shopkeeper', 'owner_approval'].includes(d.status)).length;
         return (
-          <div key={r.id} className={`rep-card ${r.teamStatus === 'invited' ? 'invited' : ''}`}>
+          <div key={r.id} className={`rep-card ${isInv(r) ? 'invited' : ''}`}>
             <div className="rep-top">
               <div><b>{r.name}</b> <span className="muted small">{r.phone || r.email}</span></div>
-              {r.teamStatus === 'invited' ? <span className="chip">Invite sent</span>
+              {isInv(r) ? <span className="row-btns"><span className="chip">Invite sent</span>{ownerId && <button className="link small" onClick={() => cancelInvite(r.id, ownerId)}>Cancel</button>}</span>
                 : r.teamStatus === 'requested' ? <span className="row-btns"><span className="chip">Wants to join</span>{ownerId && <><button className="btn ok" onClick={() => answerJoin(r.id, true)}>Accept</button><button className="btn" onClick={() => answerJoin(r.id, false)}>Deny</button></>}</span>
                 : <span className="chip ok">Active</span>}
-              {ownerId && r.teamStatus !== 'requested' && <button className="link small" onClick={() => removeFromTeam(r.id)}>Remove</button>}
+              {ownerId && r.teamStatus === 'active' && r.ownerId === ownerId && <button className="link small" onClick={() => removeFromTeam(r.id)}>Remove</button>}
             </div>
             <div className="rep-stats">
               <span><b>{shops.length}</b> shops</span>

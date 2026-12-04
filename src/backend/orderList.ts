@@ -51,6 +51,7 @@ export function sendList() {
   const d = activeList();
   if (!d || !d.items.length) return { ok: false, error: 'List is empty' };
   const r: any = sendOrder(d.id);
+  if (!r.ok) return r;
   live.appEvent(r.status === 'with_malik'
     ? `The rep pressed Send. The list (draft ${d.id}) went to malik ${r.malik} for approval; after that it goes to the shopkeeper. Tell the rep in a few words; do not send again.`
     : `The rep pressed Send. The list (draft ${d.id}) was sent to the shopkeeper's app. Tell the rep in a few words; do not send again.`);

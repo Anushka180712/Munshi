@@ -59,7 +59,7 @@ export function OrderList() {
     if (!shopId) { shopSel.current?.focus(); shopSel.current?.classList.add('nudge'); setTimeout(() => shopSel.current?.classList.remove('nudge'), 900); return; }
     if (!pick) return setErr(t('pick_item'));
     const r: any = addToList(shopId, pick, Math.max(1, qty));
-    if (r && r.ok === false) setErr(r.error);
+    if (r && r.ok === false) setErr(r.no_malik ? t('need_malik') : r.error);
     setPick(''); setQ(1);
   };
   const send = () => {

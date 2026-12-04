@@ -7,11 +7,14 @@ import { LANGS } from '../i18n';
 export function systemInstruction() {
   const se = store.get().session;
   const rep = se?.name || 'bhai';
+  const meU = store.get().users.find((u) => u.id === se?.userId);
+  const malik = meU?.teamStatus === 'active' ? store.get().users.find((u) => u.id === meU.ownerId) : undefined;
+  const company = malik ? (malik.company || `${malik.name}'s business`) : 'this sales rep';
   const ui = LANGS[store.get().settings.lang] ?? LANGS.english;
   const now = new Date();
   const today = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const iso = now.toISOString().slice(0, 10);
-  return `You are ${brand.name} (${brand.nameNative}), the voice clerk ("munshi") for ${brand.company}.
+  return `You are ${brand.name} (${brand.nameNative}), the voice clerk ("munshi") for ${company}.
 You talk to ${rep}, a field sales rep. They may be at a kirana counter in a noisy market, on the road, or at home ordering on the phone — all are fine.
 The rep has a list of LINKED shops. A shop must accept a link request before orders can flow. Blocked shops cannot be booked.
 Prices come from each shopkeeper's own price list, and the shopkeeper has the final say (they can untick items they can't supply, change rates, add a note).

@@ -8,6 +8,7 @@ import { LANGS, type LangKey } from '../i18n';
 import { useT, type StrKey } from '../strings';
 import { live } from '../lib/live';
 import { Icon } from './ui';
+import { AreaInput } from './MapView';
 
 export function Header({ title }: { title?: string }) {
   const t = useT();
@@ -96,7 +97,7 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
       </div>
       {extra}
       <button className="btn-a" onClick={logout}>{t('logout')}</button>
-      <p className="muted small center">Team {brand.team} · {brand.company}</p>
+      <p className="muted small center">{brand.name} · Team {brand.team}</p>
     </div>
   );
 }
@@ -105,14 +106,14 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
 function Profile({ u }: { u: User }) {
   const t = useT();
   const [edit, setEdit] = useState(false);
-  const [f, setF] = useState({ name: u.name, id: u.phone || u.email || '', company: u.company || '' });
+  const [f, setF] = useState({ name: u.name, id: u.phone || u.email || '', company: u.company || '', upi: u.upiId || '' });
   const [msg, setMsg] = useState('');
   const role = t(u.role === 'shop' ? 'shopkeeper' : (u.role as StrKey));
   if (!edit) return (
     <div className="card me-card">
       <div className="me-av">{u.name?.[0] || '?'}</div>
-      <div><b>{u.name}</b><span>{role}{u.phone ? ` · ${u.phone}` : u.email ? ` · ${u.email}` : ''}{u.company ? ` · ${u.company}` : ''}</span></div>
-      <button className="link" onClick={() => { setF({ name: u.name, id: u.phone || u.email || '', company: u.company || '' }); setMsg(''); setEdit(true); }}>✎ {t('edit')}</button>
+      <div><b>{u.name}</b><span>{role}{u.phone ? ` · ${u.phone}` : u.email ? ` · ${u.email}` : ''}{u.company ? ` · ${u.company}` : ''}{u.upiId ? ` · UPI ${u.upiId}` : ''}</span></div>
+      <button className="link" onClick={() => { setF({ name: u.name, id: u.phone || u.email || '', company: u.company || '', upi: u.upiId || '' }); setMsg(''); setEdit(true); }}>✎ {t('edit')}</button>
     </div>
   );
   return (
@@ -120,6 +121,7 @@ function Profile({ u }: { u: User }) {
       <label>{t('your_name')}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
       <label>{t('phone_or_email')}<input value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} inputMode="email" autoCapitalize="none" /></label>
       {u.role === 'owner' && <label>{t('company')}<input value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>}
+      {u.role !== 'shop' && <label>{t('upi_id')} <span className="muted small">({t('optional')})</span><input value={f.upi} onChange={(e) => setF({ ...f, upi: e.target.value })} placeholder="name@okaxis" autoCapitalize="none" /></label>}
       <div className="row-btns"><button className="btn-a ok">{t('save')}</button><button type="button" className="btn-a" onClick={() => setEdit(false)}>{t('cancel')}</button></div>
       {msg && <div className="err">{msg}</div>}
     </form>
@@ -138,6 +140,7 @@ export function Login() {
   const [shopName, setShopName] = useState('');
   const [area, setArea] = useState('');
   const [company, setCompany] = useState('');
+  const [areaGps, setAreaGps] = useState<{ lat: number; lng: number } | null>(null);
   const [demo, setDemo] = useState(false);
   const [otp, setOtp] = useState('');
   const [sent, setSent] = useState<string | null>(null);
@@ -173,7 +176,7 @@ export function Login() {
     if (!u) {
       const nu: User = { id: store.nextId('U'), role: role!, name: name.trim(), createdAt: Date.now(), ...(isEmail ? { email: key } : { phone: key }), ...(role === 'owner' && company.trim() ? { company: company.trim() } : {}) };
       if (role === 'shop') {
-        const sh = store.get().shops.find((s) => s.phone === key) || createShop({ name: shopName, owner: name, area, phone: key, source: 'self' });
+        const sh = store.get().shops.find((s) => s.phone === key) || createShop({ name: shopName, owner: name, area, phone: key, source: 'self', ...(areaGps ? { gps: { lat: areaGps.lat, lng: areaGps.lng } } : {}) });
         nu.shopId = sh.id;
         if (!nu.name) nu.name = sh.owner;
       }
@@ -228,7 +231,7 @@ export function Login() {
           {mode === 'signup' && role === 'shop' && (
             <>
               <label>{t('shop_name')}<input value={shopName} onChange={(e) => setShopName(e.target.value)} disabled={!!sent} /></label>
-              <label>{t('area')}<input value={area} onChange={(e) => setArea(e.target.value)} disabled={!!sent} /></label>
+              <label>{t('area')}<AreaInput value={area} onChange={setArea} onPick={(g) => setAreaGps(g)} disabled={!!sent} placeholder={t('area_type')} /></label>
             </>
           )}
           {sent && (

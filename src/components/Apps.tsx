@@ -1,13 +1,13 @@
 // The role apps. Each person logs in and sees only their own data; Admin sees everything.
 import { useEffect, useState } from 'react';
 import { store } from '../backend/store';
-import { respondTeam, findOwners, requestJoinOwner, removeFromTeam } from '../backend/api';
+import { answerInvite, findOwners, requestJoinOwner, removeFromTeam } from '../backend/api';
 import { myLocation } from './MapView';
 import { useStore } from '../backend/store';
 import { RepVoice } from './RepVoice';
 import { RepShops, RepOrders } from './RepScreens';
 import { ShopInbox, ShopKhata, ShopItems, VoiceSetup, PinShop, ShopDetails } from './ShopApp';
-import { Console } from './Console';
+import { Console, useOwnerBadges } from './Console';
 import { Header, BottomNav, MeScreen, AppFrame } from './Shell';
 import { useT } from '../strings';
 
@@ -16,7 +16,7 @@ export function RepApp() {
   const [tab, setTab] = useState<'voice' | 'shops' | 'orders' | 'me'>('voice');
   const rep = useStore((s) => (s.session?.role === 'rep' ? s.session.userId : ''));
   const waiting = useStore((s) => s.drafts.filter((d) => d.repId === rep && d.status === 'awaiting_shopkeeper').length);
-  const invited = useStore((s) => s.users.find((u) => u.id === rep)?.teamStatus === 'invited');
+  const invited = useStore((s) => { const u = s.users.find((x) => x.id === rep); return u?.teamStatus === 'active' ? 0 : (u?.invites?.length || 0); });
   // Ask for the phone's location once (for nearby shops and link requests). Not tracked continuously.
   useEffect(() => {
     const g = store.get().myGps;
@@ -39,7 +39,7 @@ export function RepApp() {
           { id: 'voice', label: 'tab_munshi', icon: 'mic' },
           { id: 'shops', label: 'tab_shops', icon: 'pin' },
           { id: 'orders', label: 'tab_orders', icon: 'clock', badge: waiting },
-          { id: 'me', label: 'tab_me', icon: 'user', badge: invited ? 1 : 0 },
+          { id: 'me', label: 'tab_me', icon: 'user', badge: invited },
         ]}
       />
     </AppFrame>
@@ -54,19 +54,20 @@ function MyTeam({ repId }: { repId: string }) {
   const [q, setQ] = useState('');
   const hits = findOwners(q);
   const st = me?.teamStatus;
+  const invitedBy = useStore((s) => (me?.teamStatus === 'active' ? [] : (me?.invites || []).map((id) => s.users.find((u) => u.id === id)).filter(Boolean))) as NonNullable<typeof owner>[];
   const who = owner && <><b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''}</>;
   return (
     <div className="card team-card" id="my-malik">
       <div className="card-h">👤 {t('your_owner')}</div>
-      {owner && st === 'invited' && (
-        <>
-          <p>{who} {t('team_invite')}</p>
+      {invitedBy.map((o) => (
+        <div key={o.id} className="invite-item">
+          <p><b>{o.name}</b>{o.company ? ` · ${o.company}` : ''} {t('team_invite')}</p>
           <div className="row-btns">
-            <button className="btn-a ok" onClick={() => respondTeam(repId, true)}>{t('accept')}</button>
-            <button className="btn-a" onClick={() => respondTeam(repId, false)}>{t('deny')}</button>
+            <button className="btn-a ok" onClick={() => answerInvite(repId, o.id, true)}>{t('accept')}</button>
+            <button className="btn-a" onClick={() => answerInvite(repId, o.id, false)}>{t('deny')}</button>
           </div>
-        </>
-      )}
+        </div>
+      ))}
       {owner && st === 'requested' && (
         <p>⏳ {t('join_sent')} {who} · <button className="link" onClick={() => removeFromTeam(repId)}>{t('cancel')}</button></p>
       )}
@@ -123,11 +124,30 @@ export function ShopkeeperApp({ shopId }: { shopId: string }) {
 export function OwnerApp({ admin = false }: { admin?: boolean }) {
   const t = useT();
   const [me, setMe] = useState(false);
+  const [tab, setTab] = useState<'owner' | 'team' | 'books' | 'me'>('owner');
+  const ownerId = useStore((s) => s.session?.userId || '');
+  const b = useOwnerBadges(ownerId);
+  if (admin) return (
+    <AppFrame>
+      <Header title={t('admin')} />
+      <main className="m-body owner-body">{me ? <MeScreen /> : <Console mode="admin" />}</main>
+      <button className="owner-me" onClick={() => setMe(!me)} aria-label={t('tab_me')}>{me ? '←' : '👤'}</button>
+    </AppFrame>
+  );
   return (
     <AppFrame>
-      <Header title={admin ? t('admin') : t('owner')} />
-      <main className="m-body owner-body">{me ? <MeScreen /> : <Console mode={admin ? 'admin' : 'owner'} />}</main>
-      <button className="owner-me" onClick={() => setMe(!me)} aria-label={t('tab_me')}>{me ? '←' : '👤'}</button>
+      <Header title={t('owner')} />
+      <main className="m-body owner-body">{tab === 'me' ? <MeScreen /> : <Console mode="owner" only={tab} />}</main>
+      <BottomNav
+        cur={tab}
+        set={setTab}
+        tabs={[
+          { id: 'owner', label: 'tab_orders', icon: 'shield', badge: b.orders },
+          { id: 'team', label: 'team', icon: 'user', badge: b.team },
+          { id: 'books', label: 'tab_books', icon: 'book' },
+          { id: 'me', label: 'tab_me', icon: 'user' },
+        ]}
+      />
     </AppFrame>
   );
 }

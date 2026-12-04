@@ -39,7 +39,7 @@ export function mergeValue(key: SharedKey, local: any, remote: any): any {
 
 export async function startSync() {
   const raw = import.meta.env.VITE_FIREBASE_CONFIG as string | undefined;
-  if (!raw) { store.set((s) => { s.syncStatus = 'local'; }); return; }
+  if (!raw) { if (import.meta.env.DEV) return startLocalServerSync(); store.set((s) => { s.syncStatus = 'local'; }); return; }
   store.set((s) => { s.syncStatus = 'connecting'; });
   try {
     const cfg = JSON.parse(raw);
@@ -99,4 +99,49 @@ export async function startSync() {
     console.error('sync failed', e);
     store.set((s) => { s.syncStatus = 'error'; });
   }
+}
+
+/** Dev server sync (no Firebase): all browsers/phones on this computer's server share one copy of the books. */
+async function startLocalServerSync() {
+  store.set((s) => { s.syncStatus = 'connecting'; });
+  let since = 0;
+  const mine = new Map<string, number>(); // what we last pushed, so we don't re-apply our own echo
+  const pull = async () => {
+    const r = await fetch(`/__sync?since=${since}`, { cache: 'no-store' });
+    const j = await r.json() as { docs: Record<string, Doc>; now: number };
+    const patch: Partial<State> = {};
+    for (const [k, d] of Object.entries(j.docs)) {
+      since = Math.max(since, d.at);
+      if (d.by === deviceId && mine.get(k) === d.at) continue;
+      const remote = JSON.parse(d.json);
+      (patch as any)[k] = d.mode === 'replace' ? remote : mergeValue(k as SharedKey, (store.get() as any)[k], remote);
+    }
+    if (Object.keys(patch).length) store.applyRemote(patch);
+    return Object.keys(j.docs);
+  };
+  const push = async (keys: readonly SharedKey[], mode: Doc['mode'] = 'merge') => {
+    const s = store.get();
+    await Promise.all(keys.map(async (k) => {
+      const doc: Doc = { json: JSON.stringify((s as any)[k] ?? null), by: deviceId, at: Date.now(), mode };
+      const r = await fetch('/__sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: k, doc }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.at) mine.set(k, j.at);
+    }));
+  };
+  try {
+    const have = await pull();
+    // First device ever: put this device's books on the server.
+    const missing = SHARED_KEYS.filter((k) => !have.includes(k));
+    if (missing.length) await push(missing);
+    store.set((s) => { s.syncStatus = 'live'; });
+  } catch { store.set((s) => { s.syncStatus = 'local'; }); return; }
+  const pending = new Set<SharedKey>();
+  let t: number | undefined;
+  store.onSharedChange((changed) => {
+    changed.forEach((k) => pending.add(k));
+    clearTimeout(t);
+    t = window.setTimeout(() => { const ks = [...pending]; pending.clear(); push(ks).catch(() => {}); }, 120);
+  });
+  store.onReset(() => push(SHARED_KEYS.filter((k) => k !== 'voiceprints'), 'replace'));
+  setInterval(() => { pull().catch(() => store.set((s) => { if (s.syncStatus !== 'error') s.syncStatus = 'error'; })); }, 1500);
 }

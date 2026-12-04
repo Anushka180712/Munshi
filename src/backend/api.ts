@@ -281,7 +281,8 @@ export function sendOrder(draftId: string) {
   if (d.status === 'owner_approval') return { ok: true, status: 'with_malik', message: 'Already with the malik. Do not send again.' };
   if (d.status !== 'draft') return { ok: false, error: `This list is already ${d.status}.` };
   const malik = d.repId ? ownerOf(d.repId) : undefined;
-  if (!malik || d.ownerApproval?.status === 'approved') return requestShopkeeperConfirmation(draftId);
+  if (!malik) return { ok: false, no_malik: true, error: 'Orders go to the malik first, and this rep has not joined a malik yet. Tell the rep: Me tab → My malik → send a request.' };
+  if (d.ownerApproval?.status === 'approved') return requestShopkeeperConfirmation(draftId);
   if (!d.items.some((i) => !i.off) && !d.payment.amount && !d.requests?.length) return { ok: false, error: 'Nothing to send: every item is unticked.' };
   store.set((st) => {
     const x = st.drafts.find((y) => y.id === draftId)!;
@@ -474,7 +475,8 @@ export async function commitEntry(draftId: string) {
       store.set((st) => { st.visits.push({ id: ref + '-V', shopId: d.shopId, date: d.nextVisit!.date, label: d.nextVisit!.label, bookedAt: Date.now() }); })
     );
   const receiptId = 'RCPT-' + d.id.split('-')[1];
-  const upi = d.newBalance > 0 ? { amount: d.newBalance, link: upiLink(d.newBalance, receiptId) } : undefined;
+  const upiL = d.newBalance > 0 ? upiLink(d.newBalance, receiptId, d.repId) : '';
+  const upi = upiL ? { amount: d.newBalance, link: upiL } : undefined;
   await step('app.send_receipt', `${receiptId} → ${shop.owner}${upi ? ` · UPI link for ${inr(upi.amount)}` : ''}`, () =>
     store.set((st) => {
       st.receipts.push({
@@ -553,8 +555,19 @@ export function retryUndelivered() {
 }
 
 // ───────────────────────── UPI (free, no gateway) ─────────────────────────
-export function upiLink(amount: number, ref: string) {
-  const q = new URLSearchParams({ pa: brand.upiId, pn: brand.company.split(',')[0], am: String(Math.round(amount)), cu: 'INR', tn: `${ref} balance` });
+/** Who receives UPI money: the rep's malik (company), else the rep. Empty when nobody has set a UPI ID. */
+export function upiPayee(repId = currentRepId()) {
+  const s = store.get();
+  const rep = s.users.find((u) => u.id === repId);
+  const malik = rep?.teamStatus === 'active' ? s.users.find((u) => u.id === rep.ownerId) : undefined;
+  if (malik?.upiId) return { id: malik.upiId, name: malik.company || malik.name };
+  if (rep?.upiId) return { id: rep.upiId, name: rep.name };
+  return null;
+}
+export function upiLink(amount: number, ref: string, repId?: string) {
+  const p = upiPayee(repId);
+  if (!p) return '';
+  const q = new URLSearchParams({ pa: p.id, pn: p.name, am: String(Math.round(amount)), cu: 'INR', tn: `${ref} balance` });
   return `upi://pay?${q.toString()}`;
 }
 
@@ -759,24 +772,38 @@ export function inviteRep(ownerId: string, idText: string, name?: string) {
   const key = isEmail ? idText.trim().toLowerCase() : normPhone(idText);
   if (!isEmail && key.length !== 10) return { ok: false, error: 'Enter a 10-digit mobile number or an email' };
   const u = st.users.find((x) => x.role === 'rep' && (isEmail ? x.email?.toLowerCase() === key : x.phone === key));
-  if (u && u.ownerId && u.ownerId !== ownerId && u.teamStatus) return { ok: false, error: u.teamStatus === 'active' ? `${u.name} is already in another malik's team. A rep can be in only one team.` : `${u.name} already has a pending request with another malik.` };
+  if (u && u.ownerId && u.ownerId !== ownerId && u.teamStatus === 'active') return { ok: false, error: `${u.name} is already in another malik's team. A rep can be in only one team.` };
   if (u?.ownerId === ownerId && u.teamStatus === 'requested') { respondTeam(u.id, true); return { ok: true, user: u, joined: true }; }
   if (u?.ownerId === ownerId && u.teamStatus === 'active') return { ok: true, user: u, already: true };
+  if (u?.invites?.includes(ownerId)) return { ok: true, user: u, already: true };
   store.set((s) => {
-    if (u) { const x = s.users.find((y) => y.id === u.id)!; x.ownerId = ownerId; x.teamStatus = 'invited'; }
-    else s.users.push({ id: store.nextId('U'), role: 'rep', name: name?.trim() || 'New rep', createdAt: Date.now(), ownerId, teamStatus: 'invited', ...(isEmail ? { email: key } : { phone: key }) });
+    if (u) { const x = s.users.find((y) => y.id === u.id)!; x.invites = [...(x.invites || []), ownerId]; }
+    else s.users.push({ id: store.nextId('U'), role: 'rep', name: name?.trim() || 'New rep', createdAt: Date.now(), invites: [ownerId], ...(isEmail ? { email: key } : { phone: key }) });
   });
   log('approval', `Team invite sent`, { detail: `${name || key}`, ok: true });
   return { ok: true };
 }
+/** Malik answers a rep's join request (ownerId already set on the rep). */
 export function respondTeam(repId: string, accept: boolean) {
-  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; if (accept) u.teamStatus = 'active'; else { u.ownerId = undefined; u.teamStatus = undefined; } });
+  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; if (accept) { u.teamStatus = 'active'; u.invites = []; } else { u.ownerId = undefined; u.teamStatus = undefined; } });
+}
+/** Rep answers one malik's invite. Accepting joins that team and clears the other invites. */
+export function answerInvite(repId: string, ownerId: string, accept: boolean) {
+  store.set((s) => {
+    const u = s.users.find((x) => x.id === repId)!;
+    if (accept) { u.ownerId = ownerId; u.teamStatus = 'active'; u.invites = []; }
+    else u.invites = (u.invites || []).filter((o) => o !== ownerId);
+  });
+}
+/** Malik takes back an invite. */
+export function cancelInvite(repId: string, ownerId: string) {
+  store.set((s) => { const u = s.users.find((x) => x.id === repId); if (u) u.invites = (u.invites || []).filter((o) => o !== ownerId); });
 }
 export function removeFromTeam(repId: string) {
   store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = undefined; u.teamStatus = undefined; });
 }
 /** Anyone edits their own name, mobile/email and (malik) company. The id must stay unique for that role. */
-export function updateProfile(userId: string, d: { name: string; id: string; company?: string }) {
+export function updateProfile(userId: string, d: { name: string; id: string; company?: string; upi?: string }) {
   const st = store.get();
   const u = st.users.find((x) => x.id === userId);
   if (!u) return { ok: false, error: 'Unknown user' };
@@ -785,12 +812,14 @@ export function updateProfile(userId: string, d: { name: string; id: string; com
   const isEmail = d.id.includes('@');
   const key = isEmail ? d.id.trim().toLowerCase() : normPhone(d.id);
   if (!isEmail && key.length !== 10) return { ok: false, error: 'Enter a 10-digit mobile number or an email' };
+  if (d.upi?.trim() && !/^[\w.\-]{2,}@[a-z]{2,}$/i.test(d.upi.trim())) return { ok: false, error: 'UPI ID looks wrong (like name@okaxis)' };
   if (st.users.some((x) => x.id !== userId && x.role === u.role && (isEmail ? x.email?.toLowerCase() === key : x.phone === key))) return { ok: false, error: 'This number/email is already used by another account' };
   store.set((s) => {
     const x = s.users.find((y) => y.id === userId)!;
     x.name = name;
     if (isEmail) x.email = key; else x.phone = key;
     if (x.role === 'owner') x.company = d.company?.trim() || undefined;
+    if (x.role !== 'shop') x.upiId = d.upi?.trim() || undefined;
     if (x.shopId) { const sh = s.shops.find((y) => y.id === x.shopId); if (sh) { sh.owner = name; if (!isEmail) sh.phone = key; } }
     if (s.session?.userId === userId) s.session.name = name;
   });

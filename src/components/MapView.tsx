@@ -1,5 +1,6 @@
 // Free map (OpenStreetMap tiles via Leaflet). No key, no billing.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useStore } from '../backend/store';
 const near = (a?: { lat: number; lng: number }, b?: { lat: number; lng: number }) => !!a && !!b && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -95,3 +96,55 @@ export async function geocode(q: string): Promise<{ lat: number; lng: number; la
 }
 
 export const gmapsLink = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+
+/** Area / locality box: suggestions appear while typing (known areas first, then free OpenStreetMap search). */
+export function AreaInput({ value, onChange, onPick, disabled, placeholder }: { value: string; onChange: (v: string) => void; onPick?: (p: { lat: number; lng: number; label: string }) => void; disabled?: boolean; placeholder?: string }) {
+  const [list, setList] = useState<{ label: string; sub?: string; lat?: number; lng?: number }[]>([]);
+  const [open, setOpen] = useState(false);
+  const known = useStore((s) => Array.from(new Set(s.shops.map((x) => x.area).filter(Boolean))));
+  useEffect(() => {
+    const q = value.trim();
+    if (!open || q.length < 2) { setList([]); return; }
+    const local = known.filter((a) => a.toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((a) => ({ label: a }));
+    setList(local);
+    const ac = new AbortController();
+    const tm = setTimeout(async () => {
+      try {
+        const g = await areaSearch(q, ac.signal);
+        setList([...local, ...g.filter((x) => !local.some((l) => l.label.toLowerCase() === x.label.toLowerCase()))].slice(0, 6));
+      } catch {}
+    }, 350);
+    return () => { clearTimeout(tm); ac.abort(); };
+  }, [value, open]);
+  return (
+    <div className="area-input">
+      <input value={value} disabled={disabled} placeholder={placeholder} autoComplete="off" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(e) => { onChange(e.target.value); setOpen(true); }} />
+      {open && !!list.length && (
+        <ul className="area-sugg" role="listbox">
+          {list.map((x, i) => (
+            <li key={i} role="option" aria-selected={false} onMouseDown={(e) => { e.preventDefault(); onChange(x.label); if (x.lat != null) onPick?.({ lat: x.lat, lng: x.lng!, label: x.label }); setOpen(false); }}>
+              <b>{x.label}</b>{x.sub && <span>{x.sub}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Free place suggestions in India: Photon (made for type-ahead), else Nominatim. */
+async function areaSearch(q: string, signal: AbortSignal) {
+  try {
+    const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&bbox=68.1,6.5,97.4,35.7`;
+    const j: any = await (await fetch(u, { signal })).json();
+    const out = (j.features || []).filter((f: any) => !f.properties.countrycode || f.properties.countrycode === 'IN').map((f: any) => {
+      const p = f.properties;
+      return { label: p.name, sub: [p.district || p.city, p.state].filter((x: string) => x && x !== p.name).join(', '), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+    }).filter((x: any) => x.label);
+    if (out.length) return out as { label: string; sub?: string; lat: number; lng: number }[];
+  } catch (e: any) { if (e?.name === 'AbortError') throw e; }
+  const u = new URL('https://nominatim.openstreetmap.org/search');
+  u.search = new URLSearchParams({ q, format: 'jsonv2', countrycodes: 'in', limit: '6', addressdetails: '1' }).toString();
+  const j = (await (await fetch(u, { signal, headers: { 'Accept-Language': 'en' } })).json()) as any[];
+  return j.map((r) => ({ label: r.name || r.display_name.split(',')[0], sub: r.display_name.split(',').slice(1, 3).join(',').trim(), lat: +r.lat, lng: +r.lon }));
+}
