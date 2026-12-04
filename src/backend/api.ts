@@ -729,3 +729,18 @@ export function removeFromTeam(repId: string) {
 }
 /** Reps in this owner's team (active). */
 export const teamOf = (ownerId: string) => store.get().users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active');
+
+/** Shopkeeper edits their own shop details. The phone number stays: it is their login id. */
+export function updateShopDetails(shopId: string, d: { name: string; owner: string; area: string }) {
+  const name = d.name.trim(), owner = d.owner.trim(), area = d.area.trim();
+  if (!name) return { ok: false, error: 'Shop name is required' };
+  store.set((st) => {
+    const sh = st.shops.find((x) => x.id === shopId)!;
+    sh.name = name; sh.owner = owner || sh.owner; sh.area = area;
+    sh.aliases = Array.from(new Set([...sh.aliases, name.toLowerCase(), (owner || '').toLowerCase()].filter(Boolean)));
+    st.users.filter((u) => u.shopId === shopId).forEach((u) => { if (owner) u.name = owner; });
+    if (st.session?.role === 'shop' && st.session.shopId === shopId && owner) st.session.name = owner;
+  });
+  log('backend', 'Shop details updated', { detail: name, ok: true });
+  return { ok: true };
+}

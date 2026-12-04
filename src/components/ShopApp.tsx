@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
+import { updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink } from './MapView';
 import { distanceM } from '../backend/api';
@@ -306,6 +306,27 @@ export function VoiceSetup({ shopId }: { shopId: string }) {
       </button>
       {msg && <div className="err">{msg}</div>}
     </div>
+  );
+}
+
+export function ShopDetails({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const [f, setF] = useState({ name: shop.name, owner: shop.owner, area: shop.area });
+  const [msg, setMsg] = useState('');
+  const dirty = f.name !== shop.name || f.owner !== shop.owner || f.area !== shop.area;
+  const save = () => { const r = updateShopDetails(shopId, f); setMsg(r.ok ? '✓ ' + t('saved') : r.error!); };
+  return (
+    <form className="card form shop-details" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <div className="card-h">🏪 {t('shop_details')}</div>
+      <label>{t('shop_name')}<input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setMsg(''); }} required /></label>
+      <label>{t('owner_name')}<input value={f.owner} onChange={(e) => { setF({ ...f, owner: e.target.value }); setMsg(''); }} /></label>
+      <label>{t('area')}<input value={f.area} onChange={(e) => { setF({ ...f, area: e.target.value }); setMsg(''); }} /></label>
+      <label>{t('phone')}<input value={`+91 ${shop.phone}`} disabled /></label>
+      <p className="muted small">{t('phone_fixed')}</p>
+      <button className="btn-a ok" disabled={!dirty || !f.name.trim()}>{t('save')}</button>
+      {msg && <div className="note">{msg}</div>}
+    </form>
   );
 }
 

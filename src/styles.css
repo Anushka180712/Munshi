@@ -673,3 +673,4 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .rep-shops { width: 100%; font-size: 12.5px; }
 .rep-shops td.warn { color: #ff8a7a; font-weight: 700; }
 .chip.ok { background: rgba(46, 160, 90, .2); color: #7be0a1; }
+.shop-details { text-align: left; } .shop-details label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--inkSoft); } .shop-details input { border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 14px; color: var(--ink); }

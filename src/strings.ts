@@ -5,7 +5,7 @@ import { useStore } from './backend/store';
 import type { LangKey } from './i18n';
 
 export const EN = {
-  admin: 'Admin', my_price: 'My price', team_invite: 'wants to add you to their sales team', your_owner: 'Your owner', requested_from: 'Sent from', from_shop: 'from your shop', no_team: 'Independent rep', add_rep: 'Add rep', rep_phone: 'Rep mobile or email', choose_lang: 'Choose your language', text_size: 'Text size',
+  admin: 'Admin', shop_details: 'Shop details', phone_fixed: 'Your mobile number is your login, so it cannot be changed here.', my_price: 'My price', team_invite: 'wants to add you to their sales team', your_owner: 'Your owner', requested_from: 'Sent from', from_shop: 'from your shop', no_team: 'Independent rep', add_rep: 'Add rep', rep_phone: 'Rep mobile or email', choose_lang: 'Choose your language', text_size: 'Text size',
   login: 'Log in', signup: 'Sign up', new_here: 'New here? Sign up', have_acc: 'Already have an account? Log in',
   phone_or_email: 'Mobile number or email', your_name: 'Your name', otp_sent_to: 'OTP sent to', otp_auto: 'filled in automatically for the demo (SMS in the real app)',
   no_account: 'No account with this number. Sign up?', already_exists: 'This number already has an account. Log in instead.', admin_login: 'Admin login',
@@ -47,7 +47,7 @@ export type StrKey = keyof typeof EN;
 type Dict = Partial<Record<StrKey, string>>;
 
 const HINDI: Dict = {
-  admin: 'एडमिन', my_price: 'मेरा रेट', team_invite: 'आपको अपनी सेल्स टीम में जोड़ना चाहते हैं', your_owner: 'आपके मालिक', requested_from: 'यहाँ से भेजा', from_shop: 'आपकी दुकान से', no_team: 'स्वतंत्र रेप', add_rep: 'रेप जोड़ें', rep_phone: 'रेप का मोबाइल या ईमेल', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
+  admin: 'एडमिन', shop_details: 'दुकान की जानकारी', phone_fixed: 'मोबाइल नंबर ही आपका लॉग इन है, इसलिए यहाँ नहीं बदल सकते।', my_price: 'मेरा रेट', team_invite: 'आपको अपनी सेल्स टीम में जोड़ना चाहते हैं', your_owner: 'आपके मालिक', requested_from: 'यहाँ से भेजा', from_shop: 'आपकी दुकान से', no_team: 'स्वतंत्र रेप', add_rep: 'रेप जोड़ें', rep_phone: 'रेप का मोबाइल या ईमेल', choose_lang: 'अपनी भाषा चुनें', text_size: 'अक्षर का आकार',
   login: 'लॉग इन', signup: 'साइन अप', new_here: 'नए हैं? साइन अप करें', have_acc: 'पहले से अकाउंट है? लॉग इन करें',
   phone_or_email: 'मोबाइल नंबर या ईमेल', your_name: 'आपका नाम', otp_sent_to: 'OTP भेजा गया', otp_auto: 'डेमो में अपने-आप भर गया (असली ऐप में SMS)',
   no_account: 'इस नंबर से कोई अकाउंट नहीं। साइन अप करें?', already_exists: 'इस नंबर का अकाउंट पहले से है। लॉग इन करें।', admin_login: 'एडमिन लॉग इन',
