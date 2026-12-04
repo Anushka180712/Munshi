@@ -1,4 +1,5 @@
 // Munshi's brain: system instruction + tool declarations + tool executor.
+import { live } from '../lib/live';
 import { brand } from '../../brand.config';
 import * as api from '../backend/api';
 import { store, log, metric } from '../backend/store';
@@ -177,7 +178,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
       case 'prepare_entry': result = api.prepareEntry(args); break;
       case 'request_owner_approval': result = api.requestOwnerApproval(args.draft_id, args.reason); break;
-      case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); break;
+      case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); if ((result as any).ok) live.stopSoon(); break;
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
       case 'cancel_entry': result = api.cancelEntry(args.draft_id, args.reason); break;
       case 'plan_route': { const r = api.planRoute(); store.set((st) => { st.route = { ...r, at: Date.now() }; }); result = r; break; }

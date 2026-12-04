@@ -1,16 +1,14 @@
 // POST /api/gemini  { task: 'reply-intent' | 'summary' | 'tts', ... }
 // One endpoint for all non-realtime Gemini calls. Key stays on the server.
-const TEXT_MODELS = (process.env.TEXT_MODELS || 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+// Retired models (Google turned them off for new keys) are skipped even if an old .env still lists them.
+const RETIRED = /^gemini-(1\.|2\.0|2\.5-flash$|2\.5-flash-preview-tts$|2\.5-flash-lite$)/;
+const list = (env: string | undefined, defaults: string) =>
+  Array.from(new Set([...(env || '').split(','), ...defaults.split(',')].map((x) => x.trim()).filter((x) => x && !RETIRED.test(x))));
+const TEXT_MODELS = list(process.env.TEXT_MODELS, 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite');
+// Short yes/no tasks: try the fast lite models first.
+const FAST_MODELS = list(process.env.FAST_MODELS, 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3.6-flash').concat(TEXT_MODELS);
 // Each TTS model has its own small free daily quota, so we fall back through several.
-// Short yes/no task: try the fast lite models first.
-const FAST_MODELS = (process.env.FAST_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3.6-flash').split(',').map((s) => s.trim()).filter(Boolean).concat(TEXT_MODELS);
-const TTS_MODELS = (process.env.TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const TTS_MODELS = list(process.env.TTS_MODELS, 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview');
 const TTS_MODEL = TTS_MODELS[0];
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -36,7 +34,7 @@ async function generateWithFallback(key: string, body: unknown, models = TEXT_MO
       const j = await generate(key, m, body);
       return { j, model: m };
     } catch (e: any) {
-      last = e;
+      if (!last || e.status !== 404) last = e;
       // overloaded / rate-limited / slow → try the next model
       if (e.status && ![429, 500, 503, 504, 404].includes(e.status)) break;
     }

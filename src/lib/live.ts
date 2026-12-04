@@ -38,6 +38,7 @@ export class LiveSession {
   private lastVoiceAt = 0;
   private lastActiveAt = 0; // last time the rep spoke, typed or Munshi talked
   static IDLE_MS = 120_000;
+  private stopAt = 0; // after the list is sent: switch the mic off once Munshi has said so
   private voiceActive = false;
   private awaitingFirstAudio = false;
   private textSentAt = 0;
@@ -73,6 +74,7 @@ export class LiveSession {
   private resuming = false;
 
   async start(passcode?: string, resume = false) {
+    this.stopAt = 0;
     this.closedByUser = false;
     this.resuming = resume;
     if (!resume) { this.resumeHandle = undefined; this.retries = 0; }
@@ -184,7 +186,8 @@ export class LiveSession {
       // 3) voice activity on the rep's own voice (raw mic)
       const thr = Math.max(VOICE_RMS, floor * 2.2);
       if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.lastActiveAt = now; this.voiceActive = true; }
-      if (store.get().live.speaking) this.lastActiveAt = now;
+      if (store.get().live.speaking) { this.lastActiveAt = now; if (this.stopAt) this.stopAt = Math.max(this.stopAt, now + 1200); }
+      if (this.stopAt && now > this.stopAt && !store.get().live.speaking) { this.stopAt = 0; this.stop(); store.set((s) => { s.live = { status: 'idle', sent: true }; }); return; }
       // Long silence: switch the mic off to save battery and data. One tap brings it back.
       if (this.lastActiveAt && now - this.lastActiveAt > LiveSession.IDLE_MS && store.get().live.status === 'live') { this.idleStop(); return; }
       else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
@@ -328,6 +331,9 @@ export class LiveSession {
       });
     }, Math.min(4000, 400 * this.retries));
   }
+
+  /** The list went out: let Munshi finish its one-line reply, then switch the mic off. */
+  stopSoon() { if (store.get().live.status === 'live') this.stopAt = performance.now() + 5000; }
 
   private idleStop() {
     log('session', 'Mic switched off after 2 min of silence');

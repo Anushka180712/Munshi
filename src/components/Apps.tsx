@@ -6,7 +6,7 @@ import { myLocation } from './MapView';
 import { useStore } from '../backend/store';
 import { RepVoice } from './RepVoice';
 import { RepShops, RepOrders } from './RepScreens';
-import { ShopInbox, ShopKhata, ShopItems, VoiceSetup, PinShop, ShopDetails } from './ShopApp';
+import { ShopInbox, ShopKhata, ShopItems, VoiceSetup, PinShop, ShopDetails, MyReps } from './ShopApp';
 import { Console, useOwnerBadges } from './Console';
 import { Header, BottomNav, MeScreen, AppFrame } from './Shell';
 import { useT } from '../strings';
@@ -104,7 +104,7 @@ export function ShopkeeperApp({ shopId }: { shopId: string }) {
         {tab === 'inbox' && <ShopInbox shopId={shopId} onPin={() => setTab('me')} />}
         {tab === 'khata' && <ShopKhata shopId={shopId} />}
         {tab === 'items' && <ShopItems shopId={shopId} />}
-        {tab === 'me' && <MeScreen extra={<><ShopDetails shopId={shopId} /><PinShop shopId={shopId} /><VoiceSetup shopId={shopId} /></>} />}
+        {tab === 'me' && <MeScreen extra={<><MyReps shopId={shopId} /><ShopDetails shopId={shopId} /><PinShop shopId={shopId} /><VoiceSetup shopId={shopId} /></>} />}
       </main>
       <BottomNav
         cur={tab}

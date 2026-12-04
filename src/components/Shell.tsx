@@ -14,15 +14,17 @@ export function Header({ title }: { title?: string }) {
   const t = useT();
   const sync = useStore((s) => s.syncStatus);
   const live_ = useStore((s) => s.live.status);
+  const who = useStore((s) => s.session?.name);
   return (
     <header className="m-head">
       <img src={brand.logo} alt="" />
       <div className="m-title">
         <strong>{brand.name} <span className="native">{brand.nameNative}</span></strong>
-        <span>{title}</span>
+        <span>{who ? `${who} · ` : ''}{title}</span>
       </div>
       <span className={`sync-dot ${sync}`} title={sync === 'live' ? t('sync_live') : t('sync_local')} aria-label={sync === 'live' ? t('sync_live') : t('sync_local')} />
       {live_ === 'live' && <span className="live-pill live"><i /> LIVE</span>}
+      {who && <button className="head-logout" onClick={() => { if (confirm(t('logout') + '?')) logout(); }} aria-label={t('logout')} title={t('logout')}>⎋ <span>{t('logout')}</span></button>}
     </header>
   );
 }

@@ -763,3 +763,14 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 /* iPhone: 16px inputs stop Safari from zooming in on tap */
 @supports (-webkit-touch-callout: none) { input, select, textarea { font-size: max(16px, 1em) !important; } }
 .m-head { padding-top: max(10px, env(safe-area-inset-top)); }
+
+.rep-links { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.rep-links li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rep-links li:first-child { border-top: 0; }
+.link.danger { color: var(--ledgerRed); }
+.rep-links-b { padding: 4px 0; }
+
+.head-logout { border: 1px solid var(--line); background: #fff; color: var(--inkSoft); border-radius: 99px; padding: 5px 10px; font-size: 12px; font-weight: 700; display: inline-flex; gap: 4px; align-items: center; flex: none; }
+.head-logout:active { background: var(--paper); }
+.m-title { min-width: 0; flex: 1; } .m-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.owner-me { display: none; }

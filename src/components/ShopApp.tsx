@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -502,6 +502,38 @@ export function ShopItems({ shopId }: { shopId: string }) {
         })}
       </ul>
       <button className="btn-a ok big sticky-save" onClick={save}>{ok ? `✓ ${t('saved')}` : t('save')}</button>
+    </div>
+  );
+}
+
+/** Shopkeeper: the reps (and their malik) this shop has accepted. Remove or block any of them. */
+export function MyReps({ shopId }: { shopId: string }) {
+  const t = useT();
+  const links = useStore((s) => s.links.filter((l) => l.shopId === shopId && (l.status === 'connected' || l.status === 'blocked')));
+  const users = useStore((s) => s.users);
+  const on = links.filter((l) => l.status === 'connected');
+  const blocked = links.filter((l) => l.status === 'blocked');
+  const who = (id: string) => { const r = users.find((u) => u.id === id); const m = r?.teamStatus === 'active' ? users.find((u) => u.id === r.ownerId) : undefined; return { r, m }; };
+  return (
+    <div className="card my-reps" id="my-reps">
+      <div className="card-h">🤝 {t('my_reps')} · {on.length}</div>
+      {!on.length && <p className="muted small">{t('no_reps_yet')}</p>}
+      <ul className="rep-links">
+        {on.map((l) => { const { r, m } = who(l.repId); return (
+          <li key={l.id}>
+            <div><b>{r?.name || 'Rep'}</b><span className="muted small">{r?.phone ? ` · ${r.phone}` : ''}{m ? ` · ${m.company || m.name}` : ''}</span></div>
+            <span className="row-btns">
+              <button className="link small" onClick={() => { if (confirm(`${t('remove')} ${r?.name}?`)) removeLink(l.id); }}>{t('remove')}</button>
+              <button className="link small danger" onClick={() => { if (confirm(`${t('block')} ${r?.name}?`)) respondLink(l.id, 'blocked'); }}>{t('block')}</button>
+            </span>
+          </li>
+        ); })}
+      </ul>
+      {!!blocked.length && (
+        <details className="muted small"><summary>{t('blocked')} · {blocked.length}</summary>
+          {blocked.map((l) => <div key={l.id} className="rep-links-b">{who(l.repId).r?.name} · <button className="link small" onClick={() => removeLink(l.id)}>{t('unblock')}</button></div>)}
+        </details>
+      )}
     </div>
   );
 }

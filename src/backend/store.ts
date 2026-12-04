@@ -114,7 +114,7 @@ export type State = {
   // ── this device only ──
   session?: Session;
   settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };
-  live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean; idled?: boolean };
+  live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean; idled?: boolean; sent?: boolean };
   transcript: { id: string; who: 'rep' | 'munshi' | 'system'; text: string; at: number; final?: boolean }[];
   activeDraftId?: string;
   focusShopId?: string;

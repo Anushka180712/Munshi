@@ -43,6 +43,7 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
   return (
     <>
       <input className="search" placeholder={t('search_shops')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_shops')} />
+      {!!links.length && <p className="muted small">✓ {links.filter((l) => l.status === 'connected').length} {t('linked')} · ⏳ {links.filter((l) => l.status === 'pending').length} {t('request_sent')}</p>}
       {!list.length && <div className="empty-card">{t('no_shops_here')} <button className="link" onClick={onFind}>{t('find_shops')} →</button></div>}
       <ul className="shop-list">
         {list.map(({ l, sh }) => {
