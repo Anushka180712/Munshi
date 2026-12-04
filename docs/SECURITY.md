@@ -31,7 +31,7 @@ Each role's screens filter data to that person: a rep sees their own drafts and 
 
 ## Payments
 
-UPI is a **mock**: Pay opens a demo sheet with a real `upi://pay` deep link and QR, and "paid" is a claim until the rep or malik presses **Received**. No money moves through Munshi.
+UPI is a **mock**: the rep or malik presses Pay, which opens a demo sheet with a real `upi://pay` deep link and QR to the shopkeeper's UPI ID. "Paid" is only a claim until the shopkeeper presses **Received** (or **Not received**). No money moves through Munshi.
 
 ## Data at rest
 

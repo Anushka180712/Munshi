@@ -122,7 +122,7 @@ function Profile({ u }: { u: User }) {
       <label>{t('your_name')}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
       <label>{t('phone_or_email')}<input value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} inputMode="email" autoCapitalize="none" /></label>
       {u.role === 'owner' && <label>{t('company')}<input value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>}
-      {u.role !== 'shop' && <label>{t('upi_id')} <span className="muted small">({t('optional')})</span><input value={f.upi} onChange={(e) => setF({ ...f, upi: e.target.value })} placeholder="name@okaxis" autoCapitalize="none" /></label>}
+      <label>{t('upi_id')} <span className="muted small">({t('optional')})</span><input value={f.upi} onChange={(e) => setF({ ...f, upi: e.target.value })} placeholder="name@okaxis" autoCapitalize="none" /></label>
       <div className="row-btns"><button className="btn-a ok">{t('save')}</button><button type="button" className="btn-a" onClick={() => setEdit(false)}>{t('cancel')}</button></div>
       {msg && <div className="err">{msg}</div>}
     </form>

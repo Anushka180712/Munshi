@@ -18,8 +18,8 @@ The full flow was tested with Playwright using **three separate browser contexts
 4. Rep builds an order of 60 and sends it → it appears in the malik's **Approve** list.
 5. Malik approves → shopkeeper sees it → writes "60 nahi, 40 hi ho payega".
 6. Order becomes `shop_verified` with 60 struck and 40 shown → rep presses **OK, chalega** → committed.
-7. Shopkeeper presses Pay (mock UPI) → claimed → rep presses **Received** → Paid on all three phones.
-8. Malik sets a UPI ID → the rep's QR uses it.
+7. Rep presses Pay (mock UPI) → shopkeeper sees **Received / Not received** → Not received → rep sees it and pays cash → shopkeeper presses Received → Paid on all three phones.
+8. Shopkeeper sets a UPI ID → the rep's pay sheet uses it.
 
 Tips:
 - Restart clean: stop vite, delete `.munshi-sync.json`, start vite.

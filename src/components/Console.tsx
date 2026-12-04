@@ -4,7 +4,7 @@ import { useStore, store, inr, log, metric, notifyRep, type Metric, type Timelin
 import { ownerDecide, repFinalApprove, rejectShopChanges, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
-import { PayCard, OrderPay } from './ShopApp';
+import { OrderPay } from './ShopApp';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
@@ -221,7 +221,6 @@ function Books() {
   const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
   return (
     <div className="books">
-      {ownerId && <PayCard userId={ownerId} shopIds={s.shops.map((x) => x.id)} />}
       <h4>Entries</h4>
       {!s.drafts.length && <Empty text="No entries yet." />}
       <table>
@@ -603,5 +602,5 @@ function PaidTag({ d }: { d: State['drafts'][number] }) {
   useStore((s) => s.payments);
   const p = orderPay(d);
   if (!p.due && !p.payment) return null;
-  return <span className={`chip ${p.status === 'received' ? 'ok' : ''}`}>{p.status === 'received' ? '✓ Paid' : p.status === 'claimed' ? 'Shop paid?' : 'Unpaid'}</span>;
+  return <span className={`chip ${p.status === 'received' ? 'ok' : ''}`}>{p.status === 'received' ? '✓ Paid' : p.status === 'claimed' ? 'Paid · shop to confirm' : p.status === 'rejected' ? 'Shop: not received' : 'Unpaid'}</span>;
 }

@@ -1,7 +1,7 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
-import { orderPay, receivePayment, repFinalApprove, rejectShopChanges, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import { orderPay, payShop, shopUpiLink, repFinalApprove, rejectShopChanges, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
@@ -42,7 +42,6 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
   };
   return (
     <>
-      <PayCard userId={rep!} shopIds={links.filter((l) => l.status === 'connected').map((l) => l.shopId)} />
       <input className="search" placeholder={t('search_shops')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_shops')} />
       {!!links.length && <p className="muted small">✓ {links.filter((l) => l.status === 'connected').length} {t('linked')} · ⏳ {links.filter((l) => l.status === 'pending').length} {t('request_sent')}</p>}
       {!list.length && <div className="empty-card">{t('no_shops_here')} <button className="link" onClick={onFind}>{t('find_shops')} →</button></div>}
@@ -80,7 +79,7 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
 function Collect({ shopId }: { shopId: string }) {
   const t = useT();
   const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
-  const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
+  const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed' && !p.draftId));
   const [open, setOpen] = useState(false);
   const [amt, setAmt] = useState(String(shop.balance));
   const [mode, setMode] = useState<'upi' | 'cash' | 'cheque'>('upi');
@@ -91,7 +90,7 @@ function Collect({ shopId }: { shopId: string }) {
       {claims.map((c) => (
         <div key={c.id} className="claim">
           <span>🏪 {inr(c.amount)} {c.mode.toUpperCase()}</span>
-          <button className="btn-a ok sm" onClick={() => receivePayment(shopId, c.amount, c.mode, rep, c.id)}>{t('confirm_receipt')}</button>
+          <span className="muted small">⏳ {t('wait_shop_ok')}</span>
         </div>
       ))}
       {shop.balance > 0 && !open && <button className="link small collect-link" onClick={() => { setOpen(true); setAmt(String(shop.balance)); }}>💳 {t('collect')} {inr(shop.balance)}</button>}
@@ -101,9 +100,9 @@ function Collect({ shopId }: { shopId: string }) {
             {(['upi', 'cash', 'cheque'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{m.toUpperCase()}</button>)}
           </div>
           <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
-          {mode === 'upi' && +amt > 0 && (upiLink(+amt, shop.id) ? <UpiQr link={upiLink(+amt, shop.id)} /> : <p className="note">{t('no_upi')}</p>)}
+          {mode === 'upi' && +amt > 0 && (shopUpiLink(shop.id, +amt, shop.name) ? <UpiQr link={shopUpiLink(shop.id, +amt, shop.name)} /> : <p className="note">{t('shop_no_upi')}</p>)}
           <div className="row-btns">
-            <button className="btn-a ok" onClick={() => { const r = receivePayment(shopId, +amt, mode, rep); if (r.ok) setOpen(false); }}>✓ {t('got_money')}</button>
+            <button className="btn-a ok" onClick={() => { const r = payShop(shopId, +amt, mode, 'rep', rep); if (r.ok) setOpen(false); }}>✓ {t('pay_btn')} {inr(+amt || 0)}</button>
             <button className="btn-a ghost-btn" onClick={() => setOpen(false)}>✕</button>
           </div>
         </div>

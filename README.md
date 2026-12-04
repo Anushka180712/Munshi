@@ -36,7 +36,7 @@ If the shopkeeper writes *"60 nahi, 40 ho payega"*, the quantity changes everywh
 - **Malik:** one aggregated order board (Approve · At shop · Due · Paid) with bulk approve, credit-limit warnings, team invites and join requests, khata, today's summary.
 - **Shopkeeper:** untick what they can't supply, reply by text or voice note, confirm by tap or voice "haan", list of linked reps with remove/block.
 - **Rep:** find shops on the map with accurate GPS (or fix on map), link requests, orders split into In progress / Payment due / Paid.
-- **Payments:** per-order Pay with a UPI QR and deep link (mock), either rep or malik marks Received.
+- **Payments:** the rep or malik pays an order (mock UPI to the shopkeeper's UPI ID, or cash); the shopkeeper presses Received / Not received; once received, the malik and rep see it as Paid.
 - **Profiles:** everyone sets their own name, number, company and UPI ID. A rep works under one malik.
 - **Phone first:** PWA, Hindi + English labels (others translated by Gemini), large text option, offline voice notes.
 

@@ -63,7 +63,8 @@ sequenceDiagram
   K->>S: Approve → awaiting_shopkeeper
   S->>Rep: untick / note "60 nahi, 40 ho payega" → shop_verified
   Rep->>S: "OK, chalega" → committed (order, ledger, visit, receipt)
-  S-->>Rep: Pay (UPI) → claimed → Received
+  Rep->>S: Pay (UPI / cash) → shop: Received / Not received
+  S-->>K: Received → Paid
 ```
 
 If the shopkeeper confirms with no change, the status goes `confirmed` and is committed automatically.

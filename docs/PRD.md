@@ -12,7 +12,7 @@ Let the rep **speak** the order in any Indian language mix, and have it reach th
 ## 3. Users
 | Role | Who | Main job in Munshi |
 |---|---|---|
-| Sales rep | Field rep of a distributor | Talk to Munshi, build the order list, send it, collect payment |
+| Sales rep | Field rep of a distributor | Talk to Munshi, build the order list, send it, pay for orders |
 | Malik (owner) | Distributor / business owner | Approve every order, manage the team, see dues and the day's summary |
 | Dukaandaar (shopkeeper) | Kirana shop owner | Accept link requests, check and correct orders, pay |
 
@@ -25,7 +25,7 @@ Let the rep **speak** the order in any Indian language mix, and have it reach th
 6. **Malik approval:** aggregated list of all team orders (to approve, at shop, payment due, paid). Malik can untick items, approve one or many, or reject.
 7. **Shopkeeper check:** untick unavailable items, change price, answer special requests, or reply by text/voice ("60 nahi, 40 ho payega"), which changes the order itself.
 8. **Rep final OK:** if the shopkeeper changed anything, the rep sees "60 → 40" and chooses OK / change list / cancel order. Then the entry is saved to the books with a receipt.
-9. **Payment:** per order "Pay ₹X" for the shopkeeper (UPI screen; demo pay in the prototype), payment QR for rep and malik, and "Received" by either rep or malik. Orders then show Paid everywhere.
+9. **Payment:** the rep or malik pays an order with "Pay ₹X" (UPI screen to the shopkeeper's UPI ID; demo pay in the prototype) or "Paid cash". The shopkeeper answers **Received / Not received**. Once received, the order shows Paid for the malik and the rep.
 10. **Daily summary:** malik can hear today's summary in voice (Gemini text + Gemini TTS).
 
 ## 5. Non-goals (prototype)

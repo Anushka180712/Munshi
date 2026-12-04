@@ -15,7 +15,7 @@ There is no SQL database. In production the same collections map one-to-one to F
 | `drafts` | Orders in progress | see below |
 | `orders` | Committed orders | `draftId`, `shopId`, `items`, `total` |
 | `ledger` | Khata entries | `shopId`, `type` (sale / payment), `amount`, `mode`, `balanceAfter`, `ref` |
-| `payments` | Money claims | `shopId`, `amount`, `mode`, `status` (claimed / received), `by` (shop / rep / malik), `repId`, `draftId` |
+| `payments` | Payments for orders | `shopId`, `amount`, `mode`, `status` (claimed / received / rejected), `by` (rep / malik), `repId`, `draftId` |
 | `visits` | Next visit bookings | `shopId`, `date`, `label` |
 | `receipts` | Receipt text + UPI link | `shopId`, `text`, `upi` |
 | `voiceprints` | Shopkeeper voice sample (numbers only, no audio) | `shopId`, `vector`, `enrolledAt` |
@@ -44,8 +44,9 @@ Important `Draft` fields: `items[]` (`qty`, `unit` peti/packet, `rate`, `off` = 
 
 `orderPay(draft)` in `api.ts` returns `{ due, status }`:
 - `unpaid`: no payment with this `draftId`
-- `claimed`: shopkeeper (or malik) pressed Pay, waiting for the rep or malik to press Received
-- `received`: money confirmed, written to the ledger
+- `claimed`: the rep or malik pressed Pay (UPI) or Paid cash; waiting for the shopkeeper
+- `rejected`: the shopkeeper pressed Not received; the rep or malik can pay again
+- `received`: the shopkeeper pressed Received; written to the ledger and shown as Paid to the rep and malik
 
 ## Device-only keys
 

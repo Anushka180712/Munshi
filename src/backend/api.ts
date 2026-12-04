@@ -569,6 +569,7 @@ export function upiPayee(repId = currentRepId()) {
 /** UPI QR for a person: a malik gets his own; a rep gets the malik's (or own). */
 export function upiLinkFor(userId: string) {
   const u = store.get().users.find((x) => x.id === userId);
+  if (u?.role === 'shop') return u.upiId ? `upi://pay?${new URLSearchParams({ pa: u.upiId, pn: u.name, cu: 'INR' })}` : '';
   if (u?.role === 'owner') return u.upiId ? `upi://pay?${new URLSearchParams({ pa: u.upiId, pn: u.company || u.name, cu: 'INR' })}` : '';
   return upiLink(0, '', userId);
 }
@@ -863,7 +864,7 @@ export function updateProfile(userId: string, d: { name: string; id: string; com
     x.name = name;
     if (isEmail) x.email = key; else x.phone = key;
     if (x.role === 'owner') x.company = d.company?.trim() || undefined;
-    if (x.role !== 'shop') x.upiId = d.upi?.trim() || undefined;
+    x.upiId = d.upi?.trim() || undefined;
     if (x.shopId) { const sh = s.shops.find((y) => y.id === x.shopId); if (sh) { sh.owner = name; if (!isEmail) sh.phone = key; } }
     if (s.session?.userId === userId) s.session.name = name;
   });
@@ -1002,7 +1003,53 @@ export function orderPay(d: Draft) {
   const s = store.get();
   const due = Math.max(0, d.orderTotal - d.payment.amount);
   const p = [...s.payments].reverse().find((x) => x.draftId === d.id);
-  return { due, status: (p?.status ?? (due === 0 ? 'received' : 'unpaid')) as 'unpaid' | 'claimed' | 'received', payment: p };
+  return { due, status: (p?.status ?? (due === 0 ? 'received' : 'unpaid')) as 'unpaid' | 'claimed' | 'received' | 'rejected', payment: p };
+}
+
+/** The shopkeeper's UPI (set in their profile), for the rep or malik to pay an order. */
+export function shopPayee(shopId: string) {
+  const s = store.get();
+  const u = s.users.find((x) => x.role === 'shop' && x.shopId === shopId);
+  const sh = s.shops.find((x) => x.id === shopId);
+  return u?.upiId ? { id: u.upiId, name: sh?.name || u.name } : null;
+}
+export function shopUpiLink(shopId: string, amount: number, ref: string) {
+  const p = shopPayee(shopId);
+  if (!p) return '';
+  return `upi://pay?${new URLSearchParams({ pa: p.id, pn: p.name, cu: 'INR', ...(amount > 0 ? { am: String(Math.round(amount)), tn: ref } : {}) })}`;
+}
+
+/** Rep or malik pays for an order (UPI or cash). It waits for the shopkeeper's Received / Not received. */
+export function payOrder(draftId: string, mode: 'cash' | 'upi', by: 'rep' | 'malik') {
+  const d = store.get().drafts.find((x) => x.id === draftId);
+  if (!d) return { ok: false };
+  const { due, status, payment } = orderPay(d);
+  if (status === 'claimed' || status === 'received') return { ok: false, error: 'Already paid' };
+  const amount = payment?.amount ?? due;
+  if (!(amount > 0)) return { ok: false, error: 'Nothing due' };
+  const id = store.nextId('PAY');
+  store.set((st) => { st.payments.push({ id, shopId: d.shopId, amount: Math.round(amount), mode, status: 'claimed', at: Date.now(), by, repId: d.repId, draftId }); });
+  log('backend', `${by === 'rep' ? 'Rep' : 'Malik'} paid ${inr(amount)} ${mode} for ${draftId} (waiting for shopkeeper)`, { ok: true });
+  return { ok: true };
+}
+
+/** Rep or malik pays the shop an amount not tied to one order (from the Shops tab). */
+export function payShop(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', by: 'rep' | 'malik', repId?: string) {
+  if (!(amount > 0)) return { ok: false, error: 'Enter the amount' };
+  store.set((st) => { st.payments.push({ id: store.nextId('PAY'), shopId, amount: Math.round(amount), mode, status: 'claimed', at: Date.now(), by, repId }); });
+  return { ok: true };
+}
+
+/** Shopkeeper: "haan, mil gaya" or "nahi mila". Received → order is Paid for the rep and the malik. */
+export function shopAnswerPayment(payId: string, received: boolean) {
+  const p = store.get().payments.find((x) => x.id === payId);
+  if (!p || p.status !== 'claimed') return { ok: false };
+  store.set((st) => { const x = st.payments.find((y) => y.id === payId)!; x.status = received ? 'received' : 'rejected'; x.receivedAt = Date.now(); });
+  const sh = store.get().shops.find((x) => x.id === p.shopId);
+  if (received) writePayment(p.shopId, p.amount, p.mode, p.id);
+  notifyRep(`[EVENT] ${sh?.name} says the payment of ${inr(p.amount)} was ${received ? 'received. The order is paid' : 'NOT received. Ask the rep to check and pay again'}. Tell the rep in one short line.`, p.repId);
+  log('backend', `${sh?.name}: payment ${inr(p.amount)} ${received ? 'received ✓' : 'not received ✗'}`, { ok: received, detail: p.draftId });
+  return { ok: true };
 }
 /** Shopkeeper: "maine paisa diya". Waits for the rep's "mil gaya". */
 export function claimPayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', draftId?: string) {

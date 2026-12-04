@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { receivePayment, upiLinkFor, claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, upiPayee, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { upiLinkFor, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -57,6 +57,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       {!shop.pinned && onPin && (
         <button className="card pin-nudge" onClick={onPin}>📍 {t('pin_hint')} →</button>
       )}
+      <PaidBox shopId={shopId} />
       {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
       {requests.map((l) => <LinkRequest key={l.id} linkId={l.id} shopId={shopId} />)}
 
@@ -384,24 +385,21 @@ export function PinShop({ shopId }: { shopId: string }) {
 /** Shopkeeper: "maine paisa diya" → the rep confirms "mil gaya". */
 function PaidBox({ shopId }: { shopId: string }) {
   const t = useT();
-  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const users = useStore((s) => s.users);
   const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
-  const [open, setOpen] = useState(false);
-  const [amt, setAmt] = useState('');
-  const [mode, setMode] = useState<'cash' | 'upi' | 'cheque'>('upi');
-  if (shop.balance <= 0 && !claims.length) return null;
+  if (!claims.length) return null;
   return (
-    <div className="card paid-box">
-      {claims.map((c) => <div key={c.id} className="claim">⏳ {inr(c.amount)} {c.mode.toUpperCase()} · {t('waiting_rep_confirm')}</div>)}
-      {!open ? (
-        shop.balance > 0 && <button className="btn-a" onClick={() => { setOpen(true); setAmt(String(shop.balance)); }}>₹ {t('paid_q')}</button>
-      ) : (
-        <form className="pay-row" onSubmit={(e) => { e.preventDefault(); const r = claimPayment(shopId, +amt, mode); if (r.ok) setOpen(false); }}>
-          <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
-          <select value={mode} onChange={(e) => setMode(e.target.value as any)} aria-label="Mode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="cheque">Cheque</option></select>
-          <button className="btn-a ok">{t('send')}</button>
-        </form>
-      )}
+    <div className="card paid-box pay-ask">
+      <b>💰 {t('pay_check')}</b>
+      {claims.map((c) => (
+        <div key={c.id} className="claim-row">
+          <span>💰 {c.by === 'malik' ? 'Malik' : users.find((u) => u.id === c.repId)?.name || 'Rep'} · <b>{inr(c.amount)}</b> {c.mode.toUpperCase()}</span>
+          <span className="row-btns">
+            <button className="btn-a ok sm" onClick={() => shopAnswerPayment(c.id, true)}>✓ {t('received_btn')}</button>
+            <button className="btn-a sm" onClick={() => shopAnswerPayment(c.id, false)}>✕ {t('not_received_btn')}</button>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -547,18 +545,21 @@ export function PayCard({ userId, shopIds }: { userId: string; shopIds: string[]
   return (
     <div className="card pay-card">
       <div className="card-h">
-        <span>💳 {t('pay_qr')}</span>
+        <span>💳 {t('my_upi_qr')}</span>
         {link && <button className="link small" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} QR</button>}
       </div>
       {!link && <p className="muted small">{t('no_upi')}</p>}
       {link && open && <><UpiQr link={link} /><p className="muted small">{t('pay_qr_sub')}</p></>}
-      {!!claims.length && (
+      {!!claims.length && store.get().session?.role === 'shop' && (
         <>
-          <b className="small">{t('paid_claims')}</b>
+          <b className="small">{t('pay_check')}</b>
           {claims.map((c) => (
             <div key={c.id} className="claim-row">
               <span>{shops.find((x) => x.id === c.shopId)?.name} · <b>{inr(c.amount)}</b> {c.mode.toUpperCase()}</span>
-              <button className="btn-a ok sm" onClick={() => receivePayment(c.shopId, c.amount, c.mode, store.get().session?.role === 'rep' ? userId : undefined, c.id)}>✓ {t('confirm_receipt')}</button>
+              <span className="row-btns">
+                <button className="btn-a ok sm" onClick={() => shopAnswerPayment(c.id, true)}>✓ {t('received_btn')}</button>
+                <button className="btn-a sm" onClick={() => shopAnswerPayment(c.id, false)}>✕</button>
+              </span>
             </div>
           ))}
         </>
@@ -567,48 +568,47 @@ export function PayCard({ userId, shopIds }: { userId: string; shopIds: string[]
   );
 }
 
-/** Pay one saved order. Shopkeeper: "Pay ₹X" opens the UPI screen. Rep / malik: QR for that amount + "Received". */
+/** Pay one saved order. Rep / malik: "Pay ₹X" (UPI) or "Paid cash". Shopkeeper: "Received / Not received". */
 export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }) {
   const t = useT();
+  const users = useStore((s) => s.users);
   useStore((s) => s.payments); // re-render when a payment changes
   const [upi, setUpi] = useState(false);
-  const [qr, setQr] = useState(false);
   if (d.status !== 'committed') return null;
   const { due, status, payment } = orderPay(d);
   const amt = payment?.amount ?? due;
   if (!amt) return null;
-  const link = upiLink(amt, d.receiptId || d.id, d.repId);
   const stop = (e: React.MouseEvent) => e.stopPropagation();
-  if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid')} {inr(amt)}</div>;
-  if (status === 'claimed') return (
-    <div className="pay-line claimed" onClick={stop}>
-      <span>⏳ {who === 'shop' ? t('paid_wait') : `${t('shop_says_paid')} ${inr(amt)}`}</span>
-      {who !== 'shop' && <button className="btn-a ok sm" onClick={() => receivePayment(d.shopId, amt, payment!.mode, who === 'rep' ? d.repId : undefined, payment!.id)}>✓ {t('confirm_receipt')}</button>}
-    </div>
-  );
+  const by: 'rep' | 'malik' = who === 'owner' ? 'malik' : 'rep';
+  if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid_shop_ok')} · {inr(amt)}</div>;
+  if (status === 'claimed') {
+    const payer = payment!.by === 'malik' ? 'Malik' : users.find((u) => u.id === payment!.repId)?.name || 'Rep';
+    return who === 'shop' ? (
+      <div className="pay-line claimed" onClick={stop}>💰 <b>{payer}</b> {t('paid_by')} <b>{inr(amt)}</b> {payment!.mode.toUpperCase()} · {t('received_q')}</div>
+    ) : <div className="pay-line claimed" onClick={stop}>⏳ {t('wait_shop_ok')} · {inr(amt)}</div>;
+  }
+  if (who === 'shop') return <div className="pay-line" onClick={stop}><span>{t('due')} <b>{inr(amt)}</b> · {status === 'rejected' ? t('you_said_not') : t('wait_rep_pay')}</span></div>;
   return (
     <div className="pay-line" onClick={stop}>
-      <span>{t('due')} <b>{inr(amt)}</b></span>
-      {who === 'shop'
-        ? <button className="btn-a ok sm" onClick={() => setUpi(true)}>{t('pay_btn')} {inr(amt)}</button>
-        : <span className="row-btns">
-            <button className="btn-a sm" onClick={() => setQr(!qr)}>QR</button>
-            <button className="btn-a ok sm" onClick={() => receivePayment(d.shopId, amt, 'cash', who === 'rep' ? d.repId : undefined, undefined, d.id)}>✓ {t('got_money')}</button>
-          </span>}
-      {qr && <div className="pay-qr">{link ? <UpiQr link={link} /> : <UpiQr link={`upi://pay?pa=demo@upi&pn=Munshi&am=${amt}&cu=INR`} />}<span className="muted small">{link ? '' : t('no_upi')}</span></div>}
-      {upi && <MockUpi d={d} amount={amt} link={link} onClose={() => setUpi(false)} />}
+      <span>{status === 'rejected' ? <b className="hot">✕ {t('shop_not_received')}</b> : <>{t('due')} <b>{inr(amt)}</b></>}</span>
+      <span className="row-btns">
+        <button className="btn-a ok sm" onClick={() => setUpi(true)}>{t('pay_btn')} {inr(amt)}</button>
+        <button className="btn-a sm" onClick={() => payOrder(d.id, 'cash', by)}>{t('paid_cash')}</button>
+      </span>
+      {upi && <MockUpi d={d} amount={amt} by={by} onClose={() => setUpi(false)} />}
     </div>
   );
 }
 
 /** Prototype UPI screen: shows who gets the money, a QR, "Open UPI app", and a demo Pay button. */
-function MockUpi({ d, amount, link, onClose }: { d: Draft; amount: number; link: string; onClose: () => void }) {
+function MockUpi({ d, amount, by, onClose }: { d: Draft; amount: number; by: 'rep' | 'malik'; onClose: () => void }) {
   const t = useT();
-  const payee = upiPayee(d.repId);
+  const payee = shopPayee(d.shopId);
+  const link = shopUpiLink(d.shopId, amount, d.receiptId || d.id);
   const [step, setStep] = useState<'pay' | 'busy' | 'done'>('pay');
   const pay = () => {
     setStep('busy');
-    setTimeout(() => { claimPayment(d.shopId, amount, 'upi', d.id); setStep('done'); setTimeout(onClose, 1400); }, 1200);
+    setTimeout(() => { payOrder(d.id, 'upi', by); setStep('done'); setTimeout(onClose, 1400); }, 1200);
   };
   return (
     <div className="upi-overlay" role="dialog" aria-label="UPI payment" onClick={onClose}>
@@ -618,7 +618,7 @@ function MockUpi({ d, amount, link, onClose }: { d: Draft; amount: number; link:
         ) : (
           <>
             <div className="upi-h">UPI</div>
-            <div className="upi-to">{t('paying_to')} <b>{payee?.name || 'Malik'}</b><span>{payee?.id || 'demo@upi'}</span></div>
+            <div className="upi-to">{t('paying_to')} <b>{payee?.name || store.get().shops.find((x) => x.id === d.shopId)?.name || 'Shop'}</b><span>{payee?.id || 'demo@upi'}</span></div>
             <div className="upi-amt">{inr(amount)}</div>
             <UpiQr link={link || `upi://pay?pa=demo@upi&pn=Munshi&am=${amount}&cu=INR`} />
             {link && <a className="btn-a" href={link}>{t('open_upi_app')}</a>}
