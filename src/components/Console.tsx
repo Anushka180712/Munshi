@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
-import { useStore, store, inr, log, metric, type Metric, type TimelineEvent } from '../backend/store';
+import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
 import { ownerDecide, planRoute } from '../backend/api';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
@@ -47,7 +47,7 @@ const KIND: Record<TimelineEvent['kind'], { icon: string; label: string }> = {
   munshi: { icon: 'wave', label: 'MUNSHI' },
   tool: { icon: 'bolt', label: 'TOOL' },
   backend: { icon: 'book', label: 'BACKEND' },
-  whatsapp: { icon: 'phone', label: 'WHATSAPP' },
+  whatsapp: { icon: 'phone', label: 'NOTIFY' },
   confirm: { icon: 'shield', label: 'VERIFY' },
   guard: { icon: 'shield', label: 'GUARD' },
   approval: { icon: 'user', label: 'APPROVAL' },
@@ -115,7 +115,7 @@ function Latency() {
   const groups: { kind: Metric['kind']; label: string; hint: string; filter?: (x: Metric) => boolean }[] = [
     { kind: 'voice', label: 'Voice → voice', hint: 'Rep stops talking → Munshi starts speaking' },
     { kind: 'tool', label: 'Tool / backend', hint: 'Each tool + backend write' },
-    { kind: 'whatsapp', label: 'WhatsApp delivery', hint: 'Sent → delivered (simulated network)' },
+    { kind: 'whatsapp', label: 'Delivery to shopkeeper', hint: 'Sent → delivered on their phone' },
     { kind: 'confirm', label: 'Shopkeeper turnaround', hint: 'Sent → verified reply' },
     { kind: 'setup', label: 'Session connect', hint: 'Token + Gemini Live setup' },
     { kind: 'summary', label: '8 PM summary', hint: 'Gemini text + TTS' },
@@ -250,11 +250,11 @@ function Owner() {
 
   const decide = (id: string, ok: boolean) => {
     ownerDecide(id, ok);
-    window.dispatchEvent(new CustomEvent('munshi:event', {
-      detail: ok
+    notifyRep(
+      ok
         ? `[EVENT] Owner ${brand.ownerName} APPROVED the credit for ${id}. Read the entry back to the rep once more and ask "Theek hai?" before sending to the shopkeeper.`
-        : `[EVENT] Owner ${brand.ownerName} REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new entry.`,
-    }));
+        : `[EVENT] Owner ${brand.ownerName} REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new entry.`
+    );
   };
 
   const summary = async () => {

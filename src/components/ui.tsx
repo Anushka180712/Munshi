@@ -34,6 +34,12 @@ export function Icon({ name, size = 18, className = '' }: { name: keyof typeof p
   );
 }
 
+import type { StrKey } from '../strings';
+
+export const STATUS_KEY: Record<Draft['status'], StrKey> = {
+  draft: 'status_draft', owner_approval: 'status_owner', awaiting_shopkeeper: 'status_awaiting', confirmed: 'status_confirmed', disputed: 'status_disputed', committed: 'status_saved', cancelled: 'status_cancelled',
+};
+
 export const STATUS_LABEL: Record<Draft['status'], string> = {
   draft: 'Reading back to rep',
   owner_approval: 'Waiting for owner',

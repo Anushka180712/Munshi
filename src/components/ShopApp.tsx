@@ -1,0 +1,327 @@
+import { brand } from '../../brand.config';
+// The shopkeeper's side of Munshi: connection requests, orders to confirm (with the final say on
+// price), a clean khata with filters, their own price list, and one-time voice setup.
+import { useMemo, useRef, useState } from 'react';
+import qrcode from 'qrcode-generator';
+import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
+import { recordShopkeeperReply, respondConnection, saveCatalog, upiLink, type PriceEdit } from '../backend/api';
+import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
+import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
+import { live } from '../lib/live';
+import { useT } from '../strings';
+import { DraftLines, Icon, time, STATUS_LABEL, STATUS_KEY } from './ui';
+
+const ENROL_MS = 5000;
+const REPLY_MS = 3500;
+export const enrolKey = (shopId: string) => `munshi-enrol-${shopId}`;
+
+function UpiQr({ link }: { link: string }) {
+  const q = qrcode(0, 'M');
+  q.addData(link);
+  q.make();
+  return <div className="upi-qr" aria-label="UPI QR code" dangerouslySetInnerHTML={{ __html: q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }) }} />;
+}
+
+function Meter({ v }: { v: number }) {
+  return <span className="meter"><i style={{ transform: `scaleX(${Math.max(0.05, v)})` }} /></span>;
+}
+
+/** Shared mic helper: pauses the rep's live stream on this device while the shopkeeper records. */
+async function capture(ms: number, setLvl: (v: number) => void, signal?: AbortSignal) {
+  live.micPaused = true;
+  try {
+    return await recordClip(ms, (r) => setLvl(Math.min(1, r * 12)), signal);
+  } finally {
+    live.micPaused = false;
+    setLvl(0);
+  }
+}
+
+export function ShopInbox({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const drafts = useStore((s) => s.drafts.filter((d) => d.shopId === shopId && d.wa));
+  const vp = useStore((s) => s.voiceprints.find((v) => v.shopId === shopId));
+  const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper');
+  const recent = [...drafts].reverse().filter((d) => d.status !== 'awaiting_shopkeeper').slice(0, 4);
+
+  if (!shop) return null;
+  return (
+    <div className="screen pad">
+      {shop.status === 'pending' && (
+        <div className="card connect">
+          <div className="card-h"><Icon name="user" size={16} /> {brand.company.split(',')[0]} · {brand.repName}</div>
+          <p>{t('connect_req')}</p>
+          <div className="row-btns">
+            <button className="btn-a ok" onClick={() => respondConnection(shopId, 'connected')}><Icon name="check" size={15} /> {t('accept')}</button>
+            <button className="btn-a" onClick={() => respondConnection(shopId, 'denied')}><Icon name="x" size={15} /> {t('deny')}</button>
+            <button className="btn-a danger" onClick={() => respondConnection(shopId, 'blocked')}>⛔ {t('block')}</button>
+          </div>
+        </div>
+      )}
+      {shop.status === 'blocked' && <div className="card muted-card">⛔ {t('blocked')} · <button className="link" onClick={() => respondConnection(shopId, 'connected')}>Unblock</button></div>}
+
+      {!vp && shop.status !== 'blocked' && <VoiceSetup shopId={shopId} />}
+
+      <h3 className="sec-h">{t('waiting_orders')}</h3>
+      {!open.length && <div className="empty-card">{t('nothing_waiting')}</div>}
+      {shop.status !== 'pending' && open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} />)}
+      {shop.status === 'pending' && open.length > 0 && <div className="empty-card">↑ {t('accept')} → {open.length} {t('orders')}</div>}
+
+      {recent.length > 0 && <h3 className="sec-h">{t('orders')}</h3>}
+      {recent.map((d) => <OrderRow key={d.id} d={d} />)}
+    </div>
+  );
+}
+
+function ConfirmCard({ d, shopId }: { d: Draft; shopId: string }) {
+  const t = useT();
+  const s = useStore((x) => x);
+  const shop = s.shops.find((x) => x.id === shopId)!;
+  const vp = s.voiceprints.find((v) => v.shopId === shopId);
+  const [edits, setEdits] = useState<Record<string, number>>({});
+  const [disc, setDisc] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [rec, setRec] = useState<'idle' | 'reply' | 'checking'>('idle');
+  const [lvl, setLvl] = useState(0);
+  const failed = !!d.wa?.failed;
+  const delivered = !!d.wa?.deliveredAt || failed;
+
+  const editList: PriceEdit[] = Object.entries(edits).map(([sku, rate]) => ({ sku, rate }));
+  const preview = d.items.map((i) => {
+    let rate = edits[i.sku] ?? i.rate;
+    if (disc) rate = Math.round(rate * (1 - disc / 100));
+    return { ...i, rate, amount: rate * i.qty };
+  });
+  const total = preview.reduce((a, i) => a + i.amount, 0);
+
+  const gps = () => ({ lat: shop.gps.lat + (Math.random() - 0.5) * 0.0001, lng: shop.gps.lng + (Math.random() - 0.5) * 0.0001 });
+
+  const tap = (yes: boolean) =>
+    recordShopkeeperReply(d.id, {
+      method: 'tap', at: Date.now(), gps: gps(), intent: yes ? 'yes' : 'no', verified: yes,
+      reason: yes ? `Confirmed in ${shop.owner}'s own Munshi app (+91 ${shop.phone.slice(0, 2)}•••${shop.phone.slice(-2)})` : 'Shopkeeper said something is wrong',
+    }, yes ? editList : [], yes ? disc : 0);
+
+  const voice = async () => {
+    let clip = await capture(REPLY_MS, setLvl);
+    setRec('checking');
+    const noisy = s.settings.kiranaNoise;
+    if (noisy) clip = mixAtSnr(clip, kiranaNoise(clip.length), 5);
+    const t0 = performance.now();
+    const sc = vp ? score(vp.vector, embed(clip)) : 0;
+    const snr = estimateSnr(clip);
+    const matchMs = performance.now() - t0;
+    let intent: 'yes' | 'no' | 'unclear' = 'unclear', transcript = '', issue = '';
+    const t1 = performance.now();
+    try {
+      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'reply-intent', audio: bytesToBase64(wavFromF32(clip)), mimeType: 'audio/wav', summary: `${shop.name}: ${d.items.map((i) => `${i.qty} peti ${i.name}`).join(', ')}, total ${inr(total)}` }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      intent = j.intent; transcript = j.transcript; issue = j.issue || '';
+      log('tool', 'Gemini: understand voice reply', { ok: true, ms: Math.round(performance.now() - t1), detail: `${j.model} → "${transcript}" = ${intent}` });
+      metric('tool', performance.now() - t1, 'reply-intent');
+    } catch (e: any) {
+      log('error', 'Could not understand voice reply', { ok: false, detail: e.message });
+    }
+    const thr = s.settings.speakerThreshold;
+    const matched = !!vp && sc >= thr;
+    const verified = intent === 'yes' && matched;
+    const reason = !vp ? 'No voice sample enrolled' : intent === 'no' ? `Shopkeeper said no${issue ? `: ${issue}` : ''}` : intent === 'unclear' ? 'Reply was not clear — please tap Confirm' : !matched && snr < 12 ? `Too noisy to check the voice (SNR ≈ ${snr} dB) — please tap Confirm` : !matched ? `Voice did not match (${sc.toFixed(2)} < ${thr.toFixed(2)})` : `Voice matched ${sc.toFixed(2)} and said yes`;
+    log('confirm', `Speaker match ${sc.toFixed(2)}`, { ok: matched, ms: Math.round(matchMs), detail: `on-device voiceprint · threshold ${thr} · SNR ≈ ${snr} dB` });
+    try { localStorage.setItem(`munshi-clip-${d.id}`, bytesToBase64(wavFromF32(clip))); } catch {}
+    recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: gps(), speakerScore: sc, speakerThreshold: thr, transcript, intent, noisy, verified, reason }, verified ? editList : [], verified ? disc : 0);
+    setRec('idle');
+  };
+
+  return (
+    <div className="card order-card">
+      <div className="card-h"><span className="pill-new">NEW</span> {t('from_rep')} · {d.id} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
+      <div className="lines">
+        {preview.map((i) => (
+          <div className="line" key={i.sku}>
+            <span className="q">{i.qty}</span>
+            <span className="n">peti {i.name}</span>
+            {editing ? (
+              <input className="rate-in" type="number" inputMode="numeric" aria-label={`${t('rate')} ${i.name}`} value={edits[i.sku] ?? d.items.find((x) => x.sku === i.sku)!.rate} onChange={(e) => setEdits({ ...edits, [i.sku]: +e.target.value })} />
+            ) : (
+              <span className="r">{inr(i.rate)}</span>
+            )}
+            <span className="a">{inr(i.amount)}</span>
+          </div>
+        ))}
+        {editing && (
+          <label className="disc-row">{t('discount')} % <input type="number" min={0} max={50} value={disc} onChange={(e) => setDisc(Math.max(0, Math.min(50, +e.target.value)))} /></label>
+        )}
+        <div className="line total"><span /><span className="n">Total</span><span /><span className="a">{inr(total)}</span></div>
+        {d.payment.amount > 0 && <div className="line pay"><span className="q">₹</span><span className="n">{d.payment.mode.toUpperCase()} {t('paid')}</span><span /><span className="a">−{inr(d.payment.amount)}</span></div>}
+        <div className="line bal"><span /><span className="n">{t('balance')}</span><span /><span className="a">{inr(d.prevBalance + total - d.payment.amount)}</span></div>
+        {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
+      </div>
+      <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} / {t('discount')} · <span className="muted">{t('final_say')}</span></button>
+      <div className="row-btns col">
+        <button className="btn-a ok big" disabled={!delivered || rec !== 'idle'} onClick={() => tap(true)}><Icon name="check" size={18} /> {t('confirm')} {inr(total)}</button>
+        <button className="btn-a voice" disabled={!delivered || rec !== 'idle' || !vp} onClick={voice}>
+          {rec === 'reply' ? <><span className="rec-dot" /> … <Meter v={lvl} /></> : rec === 'checking' ? '…' : <><Icon name="mic" size={16} /> {t('voice_yes')}</>}
+        </button>
+        <button className="btn-a" disabled={!delivered || rec !== 'idle'} onClick={() => tap(false)}><Icon name="x" size={15} /> {t('reject')}</button>
+      </div>
+    </div>
+  );
+}
+
+function OrderRow({ d }: { d: Draft }) {
+  const t = useT();
+  return (
+    <div className={`card order-row st-${d.status}`}>
+      <div className="or-top">
+        <b>{d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ') || '—'}</b>
+        <span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span>
+      </div>
+      <div className="or-sub">{d.id} · {inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
+      {d.confirmation && <div className={`or-stamp ${d.confirmation.verified ? 'ok' : 'bad'}`}>{d.confirmation.verified ? '✓ Do-taraf haan' : '✗'} · {d.confirmation.reason}</div>}
+    </div>
+  );
+}
+
+export function VoiceSetup({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const vp = useStore((s) => s.voiceprints.find((v) => v.shopId === shopId));
+  const [rec, setRec] = useState(false);
+  const [lvl, setLvl] = useState(0);
+  const [msg, setMsg] = useState('');
+  const enrol = async () => {
+    setMsg(''); setRec(true);
+    try {
+      const clip = await capture(ENROL_MS, setLvl);
+      const sec = voicedSeconds(clip);
+      if (sec < 1.2) { setMsg('Awaaz saaf nahi aayi — thoda paas se dobara boliye.'); setRec(false); return; }
+      store.set((st) => {
+        st.voiceprints = st.voiceprints.filter((v) => v.shopId !== shopId);
+        st.voiceprints.push({ shopId, vector: embed(clip), enrolledAt: Date.now(), seconds: +sec.toFixed(1) });
+      });
+      try { localStorage.setItem(enrolKey(shopId), bytesToBase64(wavFromF32(clip))); } catch {}
+      log('confirm', `Voice enrolled for ${shop.owner}`, { ok: true, detail: `${sec.toFixed(1)} s of speech · voiceprint kept on device` });
+    } catch (e: any) { setMsg(e.message || 'Mic error'); }
+    setRec(false);
+  };
+  return (
+    <div className={`card voice-setup ${vp ? 'done' : ''}`}>
+      <div className="card-h">🔐 {t('voice_setup')}</div>
+      {vp ? <p>✓ {t('voice_on_file')} ({vp.seconds}s)</p> : <><p>{t('voice_setup_sub')}</p><blockquote>“Main {shop.owner}, {shop.name} se. Mera order main khud confirm karunga.”</blockquote></>}
+      <button className={`btn-a ${vp ? '' : 'ok'}`} disabled={rec} onClick={enrol}>
+        {rec ? <><span className="rec-dot" /> <Meter v={lvl} /></> : <><Icon name="mic" size={15} /> {vp ? t('re_enrol') : t('record')}</>}
+      </button>
+      {msg && <div className="err">{msg}</div>}
+    </div>
+  );
+}
+
+type Filter = 'all' | 'orders' | 'payments' | 'pending';
+
+export function ShopKhata({ shopId }: { shopId: string }) {
+  const t = useT();
+  const s = useStore((x) => x);
+  const shop = s.shops.find((x) => x.id === shopId)!;
+  const [f, setF] = useState<Filter>('all');
+  const [q, setQ] = useState('');
+  const rows = useMemo(() => {
+    const list: { id: string; at: number; kind: 'order' | 'payment' | 'pending'; title: string; sub: string; amount: number; sign: '+' | '−' | ''; status?: string; receipt?: (typeof s.receipts)[number] }[] = [];
+    s.ledger.filter((l) => l.shopId === shopId).forEach((l) =>
+      list.push({ id: l.id, at: l.at, kind: l.type === 'sale' ? 'order' : 'payment', title: l.type === 'sale' ? `Order ${l.ref}` : `Payment · ${l.mode?.toUpperCase()}`, sub: `${t('balance')} ${inr(l.balanceAfter)}`, amount: l.amount, sign: l.type === 'sale' ? '+' : '−', receipt: s.receipts.find((r) => r.id === 'RCPT-' + l.ref.split('-')[1]) })
+    );
+    s.drafts.filter((d) => d.shopId === shopId && d.wa && !['committed', 'cancelled'].includes(d.status)).forEach((d) =>
+      list.push({ id: d.id + '-p', at: d.updatedAt, kind: 'pending', title: `${d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ')}`, sub: `${d.id} · ${t(STATUS_KEY[d.status])}`, amount: d.orderTotal, sign: '', status: d.status })
+    );
+    return list
+      .filter((r) => f === 'all' || (f === 'orders' && r.kind === 'order') || (f === 'payments' && r.kind === 'payment') || (f === 'pending' && r.kind === 'pending'))
+      .filter((r) => !q || (r.title + r.sub).toLowerCase().includes(q.toLowerCase()))
+      .sort((a, b) => b.at - a.at);
+  }, [s.ledger, s.drafts, s.receipts, shopId, f, q]);
+  const paidTotal = s.ledger.filter((l) => l.shopId === shopId && l.type === 'payment').reduce((a, l) => a + l.amount, 0);
+  const ordersTotal = s.ledger.filter((l) => l.shopId === shopId && l.type === 'sale').reduce((a, l) => a + l.amount, 0);
+  const lastReceipt = [...s.receipts].reverse().find((r) => r.shopId === shopId);
+
+  return (
+    <div className="screen pad">
+      <div className="khata-hero">
+        <div><span>{t('total_due')}</span><b>{inr(shop.balance)}</b></div>
+        <div className="kh-mini"><span>{t('orders')}</span><b>{inr(ordersTotal)}</b></div>
+        <div className="kh-mini"><span>{t('paid')}</span><b>{inr(paidTotal)}</b></div>
+      </div>
+      {shop.balance > 0 && (
+        <div className="card upi">
+          <UpiQr link={upiLink(shop.balance, lastReceipt?.id || shop.id)} />
+          <div>
+            <b>{t('pay_upi')} · {inr(shop.balance)}</b>
+            <span>GPay · PhonePe · Paytm · BHIM</span>
+            <a className="btn-a ok" href={upiLink(shop.balance, lastReceipt?.id || shop.id)}>{t('pay_upi')}</a>
+          </div>
+        </div>
+      )}
+      <div className="filters" role="tablist">
+        {(['all', 'orders', 'payments', 'pending'] as Filter[]).map((k) => (
+          <button key={k} role="tab" aria-selected={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>
+            {t(k === 'pending' ? 'pending_dues' : k)}
+          </button>
+        ))}
+      </div>
+      <input className="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} />
+      {!rows.length && <div className="empty-card">{t('no_orders')}</div>}
+      <ul className="tx-list">
+        {rows.map((r) => (
+          <li key={r.id} className={`tx k-${r.kind}`}>
+            <span className="tx-ic">{r.kind === 'order' ? '📦' : r.kind === 'payment' ? '₹' : '⏳'}</span>
+            <div className="tx-main">
+              <b>{r.title}</b>
+              <span>{r.sub} · {new Date(r.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} {time(r.at)}</span>
+              {r.receipt && <span className="tx-rc">🧾 {r.receipt.id}</span>}
+            </div>
+            <span className={`tx-amt ${r.sign === '−' ? 'credit' : ''}`}>{r.sign}{inr(r.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function ShopItems({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const products = useStore((s) => s.products);
+  const [rows, setRows] = useState(() =>
+    products.map((p) => {
+      const c = shop.catalog?.find((x) => x.sku === p.sku);
+      return { sku: p.sku, on: !!c || !shop.catalog, rate: c?.rate ?? p.ratePerPeti, discountPct: c?.discountPct ?? 0 };
+    })
+  );
+  const [ok, setOk] = useState(false);
+  const timer = useRef<number>();
+  const save = () => {
+    saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct }) => ({ sku, rate, discountPct })));
+    setOk(true);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOk(false), 1800);
+  };
+  return (
+    <div className="screen pad">
+      <h3 className="sec-h">{t('my_items')}</h3>
+      <p className="muted small">{t('final_say')}</p>
+      <ul className="items">
+        {rows.map((r, i) => {
+          const p = products.find((x) => x.sku === r.sku)!;
+          const set = (patch: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+          return (
+            <li key={r.sku} className={r.on ? '' : 'off'}>
+              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b><small>{t('list_price')} {inr(p.ratePerPeti)} · {p.packsPerPeti}/peti</small></span></label>
+              <label className="it-f">₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value })} aria-label={`${t('rate')} ${p.name}`} /></label>
+              <label className="it-f">%<input type="number" inputMode="numeric" min={0} max={50} value={r.discountPct} disabled={!r.on} onChange={(e) => set({ discountPct: +e.target.value })} aria-label={`${t('discount')} ${p.name}`} /></label>
+            </li>
+          );
+        })}
+      </ul>
+      <button className="btn-a ok big sticky-save" onClick={save}>{ok ? `✓ ${t('saved')}` : t('save')}</button>
+    </div>
+  );
+}

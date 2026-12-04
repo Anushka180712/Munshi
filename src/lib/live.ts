@@ -4,6 +4,7 @@ import { systemInstruction, toolDeclarations, runTool } from '../agent/agent';
 import { store, log, metric } from '../backend/store';
 import { startMic, f32ToPcm16Base64, base64ToBytes, pcm16ToF32, decodeTo16k, Player, type MicHandle } from './audio';
 import { kiranaNoise } from './speaker';
+import { detectLang } from './langdetect';
 
 // Pre-built 8 s loop of market noise (traffic, clanks, crowd babble) for "Noisy counter" mode.
 let noiseLoop: Float32Array | null = null;
@@ -39,12 +40,30 @@ export class LiveSession {
   private awaitingFirstAudio = false;
   private textSentAt = 0;
   private closedByUser = false;
-  private onEvent = (e: Event) => this.sendEvent((e as CustomEvent<string>).detail);
+  private startedAt = 0;
+  private delivered = new Set<string>();
+  private unsubEvents?: () => void;
+  /** Deliver events from any device (shopkeeper's phone, owner's dashboard) to this live session. */
+  private pumpEvents = () => {
+    if (store.get().live.status !== 'live') return;
+    for (const e of store.get().repEvents) {
+      if (e.at < this.startedAt || this.delivered.has(e.id)) continue;
+      this.delivered.add(e.id);
+      this.sendEvent(e.text);
+    }
+  };
   level = 0; // mic level 0..1 for UI
+  private rmsHist: number[] = [];
+  private lastNoiseUpdate = 0;
+  private warnedNoise = false;
+  private langVotes: string[] = [];
   onLevel?: (mic: number) => void;
 
   async start(passcode?: string) {
     this.closedByUser = false;
+    this.warnedNoise = false;
+    this.rmsHist = [];
+    this.langVotes = [];
     store.set((s) => { s.live = { status: 'connecting' }; });
     const t0 = performance.now();
     const r = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode }) });
@@ -78,6 +97,8 @@ export class LiveSession {
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             contextWindowCompression: { slidingWindow: {} },
+            // Less jumpy turn-taking in noisy shops: background clatter shouldn't count as speech.
+            realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', prefixPaddingMs: 120, silenceDurationMs: 600 } },
           },
         }));
       };
@@ -103,25 +124,59 @@ export class LiveSession {
       };
     });
 
-    window.addEventListener('munshi:event', this.onEvent);
+    this.startedAt = Date.now() - 60_000; // also pick up anything that happened in the last minute
+    this.unsubEvents = store.subscribe(this.pumpEvents);
     ensureNoise();
 
-    this.mic = await startMic((f, rms) => {
-      this.level = Math.min(1, rms * 12);
-      this.onLevel?.(this.level);
-      const now = performance.now();
-      if (rms > VOICE_RMS) { this.lastVoiceAt = now; if (!this.voiceActive) { this.voiceActive = true; } }
-      else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
-      if (this.micPaused || this.ws?.readyState !== 1) return;
+    this.mic = await startMic((f, rawRms) => {
+      // 1) optional simulated market noise (demo / testing)
       let out = f;
       if (store.get().settings.counterNoise && noiseLoop) {
         out = new Float32Array(f.length);
         for (let i = 0; i < f.length; i++) { out[i] = f[i] + noiseLoop[noisePos]; noisePos = (noisePos + 1) % noiseLoop.length; }
       }
+      let e = 0;
+      for (let i = 0; i < out.length; i++) e += out[i] * out[i];
+      const rms = Math.sqrt(e / out.length);
+      this.level = Math.min(1, rms * 12);
+      this.onLevel?.(this.level);
+
+      // 2) automatic noise detection: the quiet floor over the last ~3 s
+      this.rmsHist.push(rms);
+      if (this.rmsHist.length > 30) this.rmsHist.shift();
+      const floor = [...this.rmsHist].sort((a, b) => a - b)[Math.floor(this.rmsHist.length * 0.1)] || 1e-4;
+      const now = performance.now();
+      if (now - this.lastNoiseUpdate > 1000 && this.rmsHist.length >= 10) {
+        this.lastNoiseUpdate = now;
+        const floorDb = Math.round(20 * Math.log10(floor + 1e-6));
+        const level = floorDb < -52 ? 'quiet' : floorDb < -42 ? 'normal' : floorDb < -33 ? 'noisy' : 'very-noisy';
+        if (store.get().noise?.level !== level) {
+          store.set((s) => { s.noise = { floorDb, level }; });
+          if ((level === 'noisy' || level === 'very-noisy') && !this.warnedNoise) {
+            this.warnedNoise = true;
+            log('session', `Noisy place detected automatically (${floorDb} dBFS floor)`, { detail: 'Noise gate on · Munshi will double-check numbers' });
+            this.sendText(`[EVENT] The microphone detects a ${level.replace('-', ' ')} environment. From now on, repeat numbers back and ask only for the unclear part. Do not reply to this message.`, true);
+          }
+        }
+      }
+
+      // 3) voice activity on the rep's own voice (raw mic)
+      const thr = Math.max(VOICE_RMS, floor * 2.2);
+      if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.voiceActive = true; }
+      else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
+
+      if (this.micPaused || this.ws?.readyState !== 1) return;
+      // 4) noise gate: between words, turn the background down so it isn't transcribed as random words
+      if (!this.voiceActive && rms < floor * 1.8) {
+        const g = new Float32Array(out.length);
+        for (let i = 0; i < out.length; i++) g[i] = out[i] * 0.15;
+        out = g;
+      }
       this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(out), mimeType: 'audio/pcm;rate=16000' } } }));
     });
     // Kick off the greeting
-    this.sendText('[EVENT] Session started. Greet the rep.', true);
+    const focus = store.get().shops.find((x) => x.id === store.get().focusShopId);
+    this.sendText(`[EVENT] Session started. Greet the rep.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}`, true);
   }
 
   private parse(d: unknown): any {
@@ -146,7 +201,20 @@ export class LiveSession {
     const text = line.text.trim();
     store.set((s) => { const l = s.transcript.find((x) => x.id === line.id); if (l) { l.final = true; l.text = text; } });
     if (text) log(who, text);
+    if (who === 'rep' && text && store.get().settings.autoLang) this.voteLanguage(text);
     if (who === 'rep') this.repLine = undefined; else this.munshiLine = undefined;
+  }
+
+  private voteLanguage(text: string) {
+    const l = detectLang(text);
+    if (!l) return;
+    this.langVotes.push(l);
+    if (this.langVotes.length > 2) this.langVotes.shift();
+    const cur = store.get().settings.lang;
+    if (l !== cur && this.langVotes.length === 2 && this.langVotes.every((x) => x === l)) {
+      store.set((s) => { s.settings.lang = l as any; });
+      log('session', `Language detected: ${l} — app switched`, { ok: true });
+    }
   }
 
   private async handle(m: any) {
@@ -223,7 +291,8 @@ export class LiveSession {
   }
 
   private cleanup() {
-    window.removeEventListener('munshi:event', this.onEvent);
+    this.unsubEvents?.();
+    this.unsubEvents = undefined;
     this.mic?.stop();
     this.mic = undefined;
     this.player?.close();

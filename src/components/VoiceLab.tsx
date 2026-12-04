@@ -4,7 +4,7 @@ import { useStore, store, log } from '../backend/store';
 import { recordClip, base64ToBytes, decodeTo16k } from '../lib/audio';
 import { embed, score, mixAtSnr, kiranaNoise } from '../lib/speaker';
 import { live } from '../lib/live';
-import { enrolKey } from './ShopPhone';
+import { enrolKey } from './ShopApp';
 import { Icon } from './ui';
 
 const SNRS: (number | null)[] = [null, 20, 10, 5, 0];

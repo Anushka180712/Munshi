@@ -187,6 +187,17 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
 
+    if (b.task === 'translate-ui') {
+      // Translate the app's labels once per language (cached on the phone).
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts: [{ text:
+          `Translate these mobile-app UI labels for Indian kirana shopkeepers and sales reps into ${b.lang} (native script, simple everyday words people actually use; keep words like OTP, UPI, Munshi, peti as is). ` +
+          'Return a JSON object with exactly the same keys.\n' + JSON.stringify(b.strings) }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      return Response.json({ strings: JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
     if (b.task === 'route') {
       const { j, model } = await generateWithFallback(key, {
         contents: [{ parts: [{ text:

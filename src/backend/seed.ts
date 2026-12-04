@@ -10,6 +10,13 @@ export type Shop = {
   creditLimit: number;
   aliases: string[];
   /** Last visit before today (for proactive suggestions) */
+  phone: string; // 10-digit mobile the shopkeeper logs in with
+  status: 'connected' | 'pending' | 'denied' | 'blocked';
+  source?: 'seed' | 'map' | 'phone' | 'self';
+  addedBy?: string;
+  /** Shopkeeper's own price list: their agreed rate (₹/peti) and discount per item. */
+  catalog?: { sku: string; rate: number; discountPct: number }[];
+  updatedAt?: number;
   history?: { daysAgo: number; lastOrder: string; note?: string; items?: { sku: string; qty: number; cycleDays: number }[] };
 };
 
@@ -24,12 +31,12 @@ export type Product = {
 };
 
 export const SHOPS: Shop[] = [
-  { id: 'SH-101', name: 'Sharma General Store', owner: 'Rajesh Sharma', area: 'Itwari', whatsapp: '+91 98230 4•••1', gps: { lat: 21.15205, lng: 79.11102 }, balance: 3200, creditLimit: 25000, aliases: ['sharma ji', 'sharma general', 'itwari sharma'], history: { daysAgo: 7, lastOrder: '18 peti Parle-G, 2 peti Hide & Seek', note: 'pays cash on time', items: [{ sku: 'BIS-PG50', qty: 18, cycleDays: 7 }, { sku: 'BIS-HS100', qty: 2, cycleDays: 14 }] } },
-  { id: 'SH-102', name: 'Sharma Kirana Bhandar', owner: 'Vinod Sharma', area: 'Sadar', whatsapp: '+91 97654 1•••8', gps: { lat: 21.16420, lng: 79.08150 }, balance: 900, creditLimit: 10000, aliases: ['sharma kirana', 'sadar sharma', 'sharma ji'], history: { daysAgo: 12, lastOrder: '6 peti Krackjack', items: [{ sku: 'BIS-KJ60', qty: 6, cycleDays: 10 }] } },
-  { id: 'SH-103', name: 'Gupta Provision Stores', owner: 'Anil Gupta', area: 'Dharampeth', whatsapp: '+91 99220 7•••3', gps: { lat: 21.13990, lng: 79.06300 }, balance: 17800, creditLimit: 20000, aliases: ['gupta ji', 'gupta provision'], history: { daysAgo: 21, lastOrder: '8 peti Bourbon, 4 peti Good Day', note: '₹17,800 udhaar pending for 3 weeks', items: [{ sku: 'BIS-BB120', qty: 8, cycleDays: 14 }, { sku: 'BIS-GD100', qty: 4, cycleDays: 14 }] } },
-  { id: 'SH-104', name: 'Jain Traders', owner: 'Mahavir Jain', area: 'Mahal', whatsapp: '+91 98500 2•••6', gps: { lat: 21.14310, lng: 79.10820 }, balance: 0, creditLimit: 15000, aliases: ['jain ji', 'jain traders'], history: { daysAgo: 5, lastOrder: '10 peti Aloo Bhujia', items: [{ sku: 'NMK-AB200', qty: 10, cycleDays: 6 }] } },
-  { id: 'SH-105', name: 'Khan Super Mart', owner: 'Imran Khan', area: 'Mominpura', whatsapp: '+91 90110 5•••2', gps: { lat: 21.15640, lng: 79.10010 }, balance: 5400, creditLimit: 20000, aliases: ['khan bhai', 'khan mart', 'khan super'], history: { daysAgo: 9, lastOrder: '12 peti Parle-G, 5 peti Moong Dal', items: [{ sku: 'BIS-PG50', qty: 12, cycleDays: 8 }, { sku: 'NMK-MD150', qty: 5, cycleDays: 12 }] } },
-  { id: 'SH-106', name: 'Patil Kirana', owner: 'Sunita Patil', area: 'Pratap Nagar', whatsapp: '+91 96040 8•••9', gps: { lat: 21.11800, lng: 79.05300 }, balance: 1250, creditLimit: 8000, aliases: ['patil tai', 'patil kirana'], history: { daysAgo: 14, lastOrder: '4 peti Good Day', items: [{ sku: 'BIS-GD100', qty: 4, cycleDays: 18 }] } },
+  { id: 'SH-101', phone: '9823041231', status: 'connected', source: 'seed', name: 'Sharma General Store', owner: 'Rajesh Sharma', area: 'Itwari', whatsapp: '+91 98230 4•••1', gps: { lat: 21.15205, lng: 79.11102 }, balance: 3200, creditLimit: 25000, aliases: ['sharma ji', 'sharma general', 'itwari sharma'], history: { daysAgo: 7, lastOrder: '18 peti Parle-G, 2 peti Hide & Seek', note: 'pays cash on time', items: [{ sku: 'BIS-PG50', qty: 18, cycleDays: 7 }, { sku: 'BIS-HS100', qty: 2, cycleDays: 14 }] } },
+  { id: 'SH-102', phone: '9765412348', status: 'connected', source: 'seed', name: 'Sharma Kirana Bhandar', owner: 'Vinod Sharma', area: 'Sadar', whatsapp: '+91 97654 1•••8', gps: { lat: 21.16420, lng: 79.08150 }, balance: 900, creditLimit: 10000, aliases: ['sharma kirana', 'sadar sharma', 'sharma ji'], history: { daysAgo: 12, lastOrder: '6 peti Krackjack', items: [{ sku: 'BIS-KJ60', qty: 6, cycleDays: 10 }] } },
+  { id: 'SH-103', phone: '9922073453', status: 'connected', source: 'seed', name: 'Gupta Provision Stores', owner: 'Anil Gupta', area: 'Dharampeth', whatsapp: '+91 99220 7•••3', gps: { lat: 21.13990, lng: 79.06300 }, balance: 17800, creditLimit: 20000, aliases: ['gupta ji', 'gupta provision'], history: { daysAgo: 21, lastOrder: '8 peti Bourbon, 4 peti Good Day', note: '₹17,800 udhaar pending for 3 weeks', items: [{ sku: 'BIS-BB120', qty: 8, cycleDays: 14 }, { sku: 'BIS-GD100', qty: 4, cycleDays: 14 }] } },
+  { id: 'SH-104', phone: '9850021236', status: 'connected', source: 'seed', name: 'Jain Traders', owner: 'Mahavir Jain', area: 'Mahal', whatsapp: '+91 98500 2•••6', gps: { lat: 21.14310, lng: 79.10820 }, balance: 0, creditLimit: 15000, aliases: ['jain ji', 'jain traders'], history: { daysAgo: 5, lastOrder: '10 peti Aloo Bhujia', items: [{ sku: 'NMK-AB200', qty: 10, cycleDays: 6 }] } },
+  { id: 'SH-105', phone: '9011052342', status: 'connected', source: 'seed', name: 'Khan Super Mart', owner: 'Imran Khan', area: 'Mominpura', whatsapp: '+91 90110 5•••2', gps: { lat: 21.15640, lng: 79.10010 }, balance: 5400, creditLimit: 20000, aliases: ['khan bhai', 'khan mart', 'khan super'], history: { daysAgo: 9, lastOrder: '12 peti Parle-G, 5 peti Moong Dal', items: [{ sku: 'BIS-PG50', qty: 12, cycleDays: 8 }, { sku: 'NMK-MD150', qty: 5, cycleDays: 12 }] } },
+  { id: 'SH-106', phone: '9604083459', status: 'connected', source: 'seed', name: 'Patil Kirana', owner: 'Sunita Patil', area: 'Pratap Nagar', whatsapp: '+91 96040 8•••9', gps: { lat: 21.11800, lng: 79.05300 }, balance: 1250, creditLimit: 8000, aliases: ['patil tai', 'patil kirana'], history: { daysAgo: 14, lastOrder: '4 peti Good Day', items: [{ sku: 'BIS-GD100', qty: 4, cycleDays: 18 }] } },
 ];
 
 export const PRODUCTS: Product[] = [

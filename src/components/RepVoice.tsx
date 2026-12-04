@@ -6,6 +6,7 @@ import { live } from '../lib/live';
 import { Icon, HaanSteps, DraftLines, STATUS_LABEL } from './ui';
 
 import { LANGS } from '../i18n';
+import { useT } from '../strings';
 import { log, metric } from '../backend/store';
 import { bytesToBase64 } from '../lib/audio';
 import { recordOfflineNote } from '../lib/offline';
@@ -23,7 +24,10 @@ async function shrinkImage(file: File): Promise<string> {
   return bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-export function RepPhone() {
+export function RepVoice() {
+  const t = useT();
+  const noiseLvl = useStore((s) => s.noise);
+  const focus = useStore((s) => s.shops.find((x) => x.id === s.focusShopId));
   const status = useStore((s) => s.live.status);
   const speaking = useStore((s) => s.live.speaking);
   const transcript = useStore((s) => s.transcript);
@@ -40,7 +44,7 @@ export function RepPhone() {
   const orders = useStore((s) => s.orders.length);
   const [offRec, setOffRec] = useState<AbortController | null>(null);
   const here = LOCATIONS[loc];
-  const atShop = shops.find((sh) => distanceM(here, sh.gps) < 150);
+  const atShop = focus ?? shops.find((sh) => distanceM(here, sh.gps) < 150 && sh.status === 'connected');
   const tips = atShop ? reorderSuggestions(atShop.id) : [];
   void orders;
   const pendingNotes = queue.filter((q) => q.status !== 'sent').length;
@@ -120,20 +124,13 @@ export function RepPhone() {
   const orbState = offRec ? 'listening' : status === 'connecting' ? 'connecting' : status !== 'live' ? 'idle' : speaking ? 'speaking' : 'listening';
 
   return (
-    <div className="phone rep">
-      <div className="phone-notch" />
-      <div className="app-bar">
-        <img src={brand.logo} alt="" className="app-logo" />
-        <div className="app-title">
-          <strong>{brand.name}</strong>
-          <span className="native">{brand.nameNative}</span>
+    <div className="screen voice">
+      {noiseLvl && status === 'live' && (
+        <div className={`noise-auto n-${noiseLvl.level}`} role="status">
+          <span className="bars" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} className={i <= ['quiet', 'normal', 'noisy', 'very-noisy'].indexOf(noiseLvl.level) ? 'on' : ''} />)}</span>
+          {t(noiseLvl.level === 'quiet' ? 'noise_quiet' : noiseLvl.level === 'normal' ? 'noise_normal' : noiseLvl.level === 'noisy' ? 'noise_noisy' : 'noise_very')}
         </div>
-        <span className={`live-pill ${status}`}>
-          <i /> {status === 'live' ? 'LIVE' : status === 'connecting' ? '…' : status === 'error' ? 'ERROR' : 'OFF'}
-        </span>
-      </div>
-      <div className="loc-chip"><Icon name="pin" size={13} /> {LOCATIONS[loc].label} · {brand.repName}</div>
-
+      )}
       {offline && <div className="offline-chip" role="status">📴 No signal — Munshi saves your words on the phone and syncs later</div>}
       {pendingNotes > 0 && (
         <div className="queue-chip" role="status">
@@ -141,14 +138,15 @@ export function RepPhone() {
         </div>
       )}
       {tips.length > 0 && status !== 'live' && transcript.length === 0 && (
-        <div className="tip-card"><b>💡 {atShop!.owner.split(' ')[1] || atShop!.owner} ji ke liye Munshi tip</b>{tips.slice(0, 2).map((t) => <div key={t.sku}>{t.text}</div>)}</div>
+        <div className="tip-card"><b>💡 {atShop!.name} · Munshi tip</b>{tips.slice(0, 2).map((t) => <div key={t.sku}>{t.text}</div>)}</div>
       )}
-      {noisy && status === 'live' && <div className="noise-chip" role="status">🔊 Noisy counter: market noise mixed into the mic</div>}
+      {noisy && status === 'live' && <div className="noise-chip" role="status">🔊 Demo: market noise mixed into the mic</div>}
+      {focus && <div className="focus-chip">🏪 {focus.name}{focus.status === 'pending' ? ` · ${t('pending')}` : ''} <button className="link" onClick={() => store.set((s) => { s.focusShopId = undefined; })} aria-label="Clear shop">✕</button></div>}
       <div className="chat" ref={scroller} role="log" aria-live="polite" aria-label="Conversation with Munshi">
         {transcript.length === 0 && (
           <div className="empty-chat">
-            <div className="empty-title">{L.ui.hero}</div>
-            <p>{L.ui.hint}</p>
+            <div className="empty-title">{t('hero')}</div>
+            <p>{t('hint')}</p>
             <blockquote>“{L.ui.sample}”</blockquote>
             <p className="kbd-hint">Shortcut: <kbd>Space</kbd> mic on/off</p>
           </div>
@@ -189,10 +187,10 @@ export function RepPhone() {
         </button>
         <div className="orb-caption" aria-live="polite">
           {offRec && '📴 Recording offline note… tap to stop'}
-          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : L.ui.tap)}
-          {orbState === 'connecting' && L.ui.connecting}
-          {!offRec && orbState === 'listening' && L.ui.listening}
-          {orbState === 'speaking' && L.ui.speaking}
+          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : t('tap'))}
+          {orbState === 'connecting' && t('connecting')}
+          {!offRec && orbState === 'listening' && t('listening')}
+          {orbState === 'speaking' && t('speaking')}
         </div>
         {needPass && (
           <form className="pass-row" onSubmit={(e) => { e.preventDefault(); start(); }}>
@@ -202,11 +200,11 @@ export function RepPhone() {
         )}
         {err && <div className="err">{err}</div>}
         <form className="type-row" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-          <button type="button" className="cam" aria-label={L.ui.photo} title={L.ui.photo} disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+          <button type="button" className="cam" aria-label={t('photo')} title={t('photo')} disabled={photoBusy} onClick={() => fileRef.current?.click()}>
             {photoBusy ? <span className="spinner" /> : <Icon name="camera" size={17} />}
           </button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={L.ui.type} aria-label="Type a message to Munshi" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('type')} aria-label="Type a message to Munshi" />
           <button type="submit" aria-label="Send"><Icon name="send" size={16} /></button>
         </form>
         <div className="quick">

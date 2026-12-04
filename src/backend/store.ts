@@ -1,5 +1,6 @@
-// Tiny persistent store shared by every panel (and every open tab, via localStorage).
-// This is the "mock backend": shops, ledger, orders, visits, WhatsApp, audit trail.
+// Persistent store. Shared keys sync across phones (Firebase) and tabs (localStorage);
+// local keys (session, settings, live audio state) stay on this device.
+// This is the "mock backend": shops, ledger, orders, visits, confirmations, audit trail.
 import { useSyncExternalStore } from 'react';
 import { SHOPS, PRODUCTS, type Shop, type Product, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
@@ -65,14 +66,20 @@ export type TimelineEvent = {
   data?: unknown;
 };
 
-export type Metric = { at: number; kind: 'voice' | 'tool' | 'whatsapp' | 'confirm' | 'setup' | 'summary'; ms: number; label?: string };
+export type Metric = { id?: string; at: number; kind: 'voice' | 'tool' | 'whatsapp' | 'confirm' | 'setup' | 'summary'; ms: number; label?: string };
 
 export type OfflineNote = { id: string; at: number; location: string; seconds: number; status: 'queued' | 'syncing' | 'synced' | 'sent' | 'failed'; extracted?: string };
 export type RoutePlan = { at: number; date: string; stops: { shopId: string; name: string; area: string; reasons: string[]; km: number }[]; totalKm: number; narrative?: string; model?: string };
 
 export type Voiceprint = { shopId: string; vector: number[]; enrolledAt: number; seconds: number };
 
+export type Session =
+  | { role: 'rep'; userId: string; name: string }
+  | { role: 'shop'; shopId: string; name: string }
+  | { role: 'owner'; userId: string; name: string };
+
 export type State = {
+  // ── shared (synced across phones) ──
   shops: Shop[];
   products: Product[];
   drafts: Draft[];
@@ -80,21 +87,31 @@ export type State = {
   ledger: { id: string; shopId: string; at: number; type: 'sale' | 'payment'; amount: number; mode?: string; balanceAfter: number; ref: string }[];
   visits: { id: string; shopId: string; date: string; label: string; bookedAt: number }[];
   receipts: { id: string; shopId: string; at: number; text: string; upi?: { link: string; amount: number } }[];
-  offlineQueue: OfflineNote[];
-  route?: RoutePlan;
   timeline: TimelineEvent[];
   metrics: Metric[];
   voiceprints: Voiceprint[];
-  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; bigText: boolean };
+  offlineQueue: OfflineNote[];
+  route?: RoutePlan;
+  ownerSummary?: { text: string; at: number; model?: string; ms?: number };
+  waRetries: Record<string, number>;
+  /** Messages for Munshi on the rep's phone (shopkeeper confirmed, owner approved…), delivered across devices. */
+  repEvents: { id: string; at: number; text: string }[];
+  // ── this device only ──
+  session?: Session;
+  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; bigText: boolean; autoLang: boolean };
   live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean };
   transcript: { id: string; who: 'rep' | 'munshi' | 'system'; text: string; at: number; final?: boolean }[];
   activeDraftId?: string;
-  ownerSummary?: { text: string; at: number; model?: string; ms?: number };
-  waRetries: Record<string, number>;
-  seq: number;
+  focusShopId?: string;
+  noise?: { floorDb: number; level: 'quiet' | 'normal' | 'noisy' | 'very-noisy' };
+  syncStatus?: 'local' | 'connecting' | 'live' | 'error';
 };
 
-const KEY = 'munshi-state-v5';
+export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus'] as const;
+export const SHARED_KEYS = ['shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
+export type SharedKey = (typeof SHARED_KEYS)[number];
+
+const KEY = 'munshi-state-v6';
 
 function initial(): State {
   return {
@@ -108,12 +125,12 @@ function initial(): State {
     timeline: [],
     metrics: [],
     voiceprints: [],
-    settings: { location: 'at-sharma', network: '4g', speakerThreshold: 0.63, kiranaNoise: false, counterNoise: false, lang: 'hinglish', bigText: false },
+    offlineQueue: [],
+    waRetries: {},
+    repEvents: [],
+    settings: { location: 'at-sharma', network: '4g', speakerThreshold: 0.63, kiranaNoise: false, counterNoise: false, lang: 'hinglish', bigText: false, autoLang: true },
     live: { status: 'idle' },
     transcript: [],
-    waRetries: {},
-    offlineQueue: [],
-    seq: 100,
   };
 }
 
@@ -133,6 +150,8 @@ function load(): State {
 
 let state: State = typeof window === 'undefined' ? initial() : load();
 const listeners = new Set<() => void>();
+const sharedListeners = new Set<(changed: SharedKey[]) => void>();
+const resetListeners = new Set<() => void>();
 let saveTimer: number | undefined;
 
 function emit() {
@@ -145,12 +164,26 @@ function emit() {
   }, 60);
 }
 
+/** Stamp updatedAt on any draft/shop that changed, so two phones can merge safely. */
+function stamp(prev: State, next: State) {
+  const now = Date.now();
+  for (const k of ['drafts', 'shops'] as const) {
+    const before = new Map((prev[k] as { id: string }[]).map((x) => [x.id, JSON.stringify(x)]));
+    (next[k] as { id: string; updatedAt?: number }[]).forEach((x) => {
+      const b = before.get(x.id);
+      if (b === undefined || b !== JSON.stringify(x)) x.updatedAt = Math.max(now, (x.updatedAt || 0) + 1);
+    });
+  }
+}
+
 if (typeof window !== 'undefined') {
-  // Keep other tabs (e.g. the shopkeeper phone opened separately) in sync.
+  // Keep other tabs on this device in sync.
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY || !e.newValue) return;
-    const live = state.live;
-    state = { ...JSON.parse(e.newValue), live };
+    const other = JSON.parse(e.newValue) as State;
+    const next = { ...state };
+    SHARED_KEYS.forEach((k) => ((next as any)[k] = (other as any)[k]));
+    state = next;
     listeners.forEach((l) => l());
   });
 }
@@ -158,33 +191,53 @@ if (typeof window !== 'undefined') {
 export const store = {
   get: () => state,
   set(fn: (s: State) => void) {
+    const prev = state;
     const next = structuredClone(state);
     fn(next);
+    stamp(prev, next);
     state = next;
+    const changed = SHARED_KEYS.filter((k) => prev[k] !== next[k] && JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
     emit();
+    if (changed.length) sharedListeners.forEach((l) => l(changed));
+  },
+  /** Apply data that arrived from another phone (no echo back). */
+  applyRemote(patch: Partial<Pick<State, SharedKey>>) {
+    state = { ...state, ...patch };
+    emit();
+  },
+  onSharedChange(l: (changed: SharedKey[]) => void) {
+    sharedListeners.add(l);
+    return () => sharedListeners.delete(l);
+  },
+  onReset(l: () => void) {
+    resetListeners.add(l);
+    return () => resetListeners.delete(l);
   },
   subscribe(l: () => void) {
     listeners.add(l);
     return () => listeners.delete(l);
   },
   reset(keepVoiceprints = true) {
-    const vp = state.voiceprints;
+    const keep = { vp: state.voiceprints, session: state.session, settings: state.settings };
+    const prev = state;
     state = initial();
-    if (keepVoiceprints) state.voiceprints = vp;
+    state.session = keep.session;
+    state.settings = keep.settings;
+    if (keepVoiceprints) state.voiceprints = keep.vp;
     emit();
+    resetListeners.forEach((l) => l());
+    void prev;
   },
+  /** Short, readable ids that won't clash between two phones. */
   nextId(prefix: string) {
-    let id = '';
-    store.set((s) => {
-      s.seq += 1;
-      id = `${prefix}-${s.seq}`;
-    });
-    return id;
+    return `${prefix}-${(Date.now() % 46656).toString(36).toUpperCase().padStart(3, '0')}${Math.floor(Math.random() * 36).toString(36).toUpperCase()}`;
   },
 };
 
 export function useStore<T>(sel: (s: State) => T): T {
-  return useSyncExternalStore(store.subscribe, () => sel(state), () => sel(state));
+  // Subscribe to the whole state (stable snapshot), then select — selectors may build new arrays safely.
+  const s = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return sel(s);
 }
 
 export function log(kind: EventKind, title: string, extra: Partial<TimelineEvent> = {}) {
@@ -198,9 +251,17 @@ export function log(kind: EventKind, title: string, extra: Partial<TimelineEvent
 
 export function metric(kind: Metric['kind'], ms: number, label?: string) {
   store.set((s) => {
-    s.metrics.push({ at: Date.now(), kind, ms: Math.round(ms), label });
+    s.metrics.push({ id: Math.random().toString(36).slice(2, 9), at: Date.now(), kind, ms: Math.round(ms), label });
     if (s.metrics.length > 400) s.metrics.splice(0, s.metrics.length - 400);
   });
 }
 
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
+
+/** Tell Munshi (on whichever phone the rep is using) that something happened. */
+export function notifyRep(text: string) {
+  store.set((s) => {
+    s.repEvents.push({ id: Math.random().toString(36).slice(2, 10), at: Date.now(), text });
+    if (s.repEvents.length > 40) s.repEvents.splice(0, s.repEvents.length - 40);
+  });
+}

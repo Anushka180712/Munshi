@@ -1,135 +1,117 @@
 import { useEffect, useState } from 'react';
-import { LANGS, type LangKey } from './i18n';
-import { retryUndelivered } from './backend/api';
-import { syncOffline, deliverSynced } from './lib/offline';
-import { log } from './backend/store';
 import { brand } from '../brand.config';
-import { useStore, store } from './backend/store';
+import { useStore, store, log } from './backend/store';
 import { LOCATIONS, NETWORKS, type LocationKey, type NetworkKey } from './backend/seed';
+import { retryUndelivered } from './backend/api';
+import { startSync } from './backend/sync';
+import { syncOffline, deliverSynced } from './lib/offline';
 import { live } from './lib/live';
-import { RepPhone } from './components/RepPhone';
-import { ShopPhone } from './components/ShopPhone';
-import { Console } from './components/Console';
+import { RepApp, ShopkeeperApp, OwnerApp } from './components/Apps';
+import { Login } from './components/Shell';
 import { Icon } from './components/ui';
 
-type View = 'rep' | 'shop' | 'console';
+let syncStarted = false;
 
 export default function App() {
-  const params = new URLSearchParams(location.search);
-  const only = params.get('view') as View | null;
-  const [mobileView, setMobileView] = useState<View>('rep');
+  const demo = new URLSearchParams(location.search).has('demo');
+  const session = useStore((s) => s.session);
   const settings = useStore((s) => s.settings);
   const status = useStore((s) => s.live.status);
-  const model = useStore((s) => s.live.model);
 
-  // WhatsApp auto-retry: when the signal comes back, and every 15 s while something is undelivered.
+  useEffect(() => { if (!syncStarted) { syncStarted = true; startSync(); } }, []);
+  // Confirmations auto-retry when the signal comes back, and every 15 s while something is undelivered.
   useEffect(() => {
     retryUndelivered();
     if (settings.network === 'offline') {
       if (store.get().live.status === 'live') { live.stop(); log('error', 'Signal lost — switched to offline mode', { ok: false, detail: 'New entries are saved on the phone and synced when the signal returns.' }); }
     } else syncOffline();
   }, [settings.network]);
-  useEffect(() => { if (status === 'live') { const t = setTimeout(deliverSynced, 4000); return () => clearTimeout(t); } }, [status]);
   useEffect(() => { const t = setInterval(retryUndelivered, 15000); return () => clearInterval(t); }, []);
-  // Accessibility: Space toggles the mic (when not typing), big-text mode, reduced motion respected in CSS.
+  useEffect(() => { if (status === 'live') { const t = setTimeout(deliverSynced, 4000); return () => clearTimeout(t); } }, [status]);
+  // Accessibility: Space toggles the mic (when not typing); big-text mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.code !== 'Space' || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName)) return;
+      if (e.code !== 'Space' || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(t.tagName)) return;
+      const orb = document.getElementById('mic-orb');
+      if (!orb) return;
       e.preventDefault();
-      document.getElementById('mic-orb')?.click();
+      orb.click();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => { document.documentElement.classList.toggle('big', settings.bigText); }, [settings.bigText]);
+  useEffect(() => { document.documentElement.lang = settings.lang === 'english' || settings.lang === 'hinglish' ? 'en-IN' : 'hi-IN'; }, [settings.lang]);
 
-  if (only === 'shop') return <div className="solo"><ShopPhone /></div>;
-
-  const reset = () => {
-    if (status === 'live') live.stop();
-    store.reset(true);
-  };
-
+  if (demo) return <DemoStage />;
+  if (!session) return <div className="m-wrap"><Login /></div>;
   return (
-    <div className="app">
-      <a className="skip" href="#main">Skip to app</a>
+    <div className={`m-wrap role-${session.role}`}>
+      {session.role === 'rep' && <RepApp />}
+      {session.role === 'shop' && <ShopkeeperApp shopId={session.shopId} />}
+      {session.role === 'owner' && <OwnerApp />}
+    </div>
+  );
+}
+
+/** Demo view for the video: rep phone, shopkeeper phone and owner dashboard side by side. */
+function DemoStage() {
+  const settings = useStore((s) => s.settings);
+  const shops = useStore((s) => s.shops);
+  const lastSent = useStore((s) => [...s.drafts].reverse().find((d) => d.wa)?.shopId);
+  const [shopPick, setShopPick] = useState<string>('');
+  const shopId = shopPick || lastSent || 'SH-101';
+  const [mobile, setMobile] = useState<'rep' | 'shop' | 'owner'>('rep');
+  const status = useStore((s) => s.live.status);
+  return (
+    <div className="app demo">
       <header className="topbar">
         <div className="brand">
           <img src={brand.logo} alt="" />
           <div>
-            <div className="brand-name">
-              {brand.name} <span className="native">{brand.nameNative}</span>
-            </div>
+            <div className="brand-name">{brand.name} <span className="native">{brand.nameNative}</span></div>
             <div className="brand-tag">{brand.tagline}</div>
           </div>
         </div>
-        <div className="top-mid">
-          <span className="ps">PS 02 · Voice-Driven Agentic Workflow</span>
-          <span className={`model-chip ${status}`}>
-            <i /> Gemini Live {model ? `· ${model}` : ''}
-          </span>
-        </div>
         <div className="top-controls">
-          <label title="Where the rep is standing (GPS)">
-            <Icon name="pin" size={14} />
+          <label title="Where the rep is (GPS)"><Icon name="pin" size={14} />
             <select aria-label="Rep location" value={settings.location} onChange={(e) => store.set((s) => { s.settings.location = e.target.value as LocationKey; })}>
               {Object.entries(LOCATIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </label>
-          <label title="WhatsApp network at the counter">
-            <Icon name="phone" size={14} />
-            <select aria-label="WhatsApp network" value={settings.network} onChange={(e) => store.set((s) => { s.settings.network = e.target.value as NetworkKey; })}>
+          <label title="Network"><Icon name="phone" size={14} />
+            <select aria-label="Network" value={settings.network} onChange={(e) => store.set((s) => { s.settings.network = e.target.value as NetworkKey; })}>
               {Object.entries(NETWORKS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </label>
-          <label title="Munshi's language">
-            <span aria-hidden>🗣</span>
-            <select aria-label="Language" value={settings.lang} onChange={(e) => { store.set((s) => { s.settings.lang = e.target.value as LangKey; }); if (status === 'live') { live.stop(); } }}>
-              {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
-          </label>
-          <button className={`ghost ${settings.counterNoise ? 'on' : ''}`} aria-pressed={settings.counterNoise} onClick={() => store.set((s) => { s.settings.counterNoise = !s.settings.counterNoise; })} title="Mix real market noise (traffic, crowd, clanks) into the live mic">
-            🔊 Noisy counter
-          </button>
-          <button className={`ghost ${settings.bigText ? 'on' : ''}`} aria-pressed={settings.bigText} onClick={() => store.set((s) => { s.settings.bigText = !s.settings.bigText; })} title="Bigger text and buttons">
-            A+
-          </button>
-          <button className="ghost" onClick={reset} title="Clear entries and start the demo again (keeps voice samples)">
-            <Icon name="reset" size={14} /> Reset
-          </button>
+          <button className={`ghost ${settings.counterNoise ? 'on' : ''}`} aria-pressed={settings.counterNoise} onClick={() => store.set((s) => { s.settings.counterNoise = !s.settings.counterNoise; })} title="Simulate a noisy market (for testing the auto noise detection)">🔊 Simulate market</button>
+          <button className="ghost" onClick={() => { if (status === 'live') live.stop(); store.reset(true); }}><Icon name="reset" size={14} /> Reset</button>
+          <a className="ghost" href="./">Exit demo</a>
           <span className="team">Team <b>{brand.team}</b></span>
         </div>
       </header>
-
       <nav className="mobile-tabs">
-        {(['rep', 'shop', 'console'] as View[]).map((v) => (
-          <button key={v} className={mobileView === v ? 'on' : ''} onClick={() => setMobileView(v)}>
-            {v === 'rep' ? `${brand.repName} (rep)` : v === 'shop' ? 'Shopkeeper' : 'Agent console'}
-          </button>
-        ))}
+        {(['rep', 'shop', 'owner'] as const).map((v) => <button key={v} className={mobile === v ? 'on' : ''} onClick={() => setMobile(v)}>{v === 'rep' ? 'Rep' : v === 'shop' ? 'Shopkeeper' : 'Owner'}</button>)}
       </nav>
-
-      <main id="main" className={`stage show-${mobileView}`}>
+      <main className={`stage show-${mobile === 'owner' ? 'console' : mobile}`}>
         <section className="col col-rep">
-          <div className="col-label"><span>1</span> Field rep · {brand.name} app</div>
-          <RepPhone />
+          <div className="col-label"><span>1</span> Rep's phone</div>
+          <div className="phone"><div className="phone-notch" /><RepApp /></div>
         </section>
         <section className="col col-shop">
-          <div className="col-label">
-            <span>2</span> Shopkeeper's own WhatsApp
-            <a className="pop" href="?view=shop" target="_blank" rel="noreferrer" title="Open on a second screen / phone"><Icon name="external" size={13} /></a>
+          <div className="col-label"><span>2</span> Shopkeeper's phone
+            <select className="mini-sel" value={shopId} onChange={(e) => setShopPick(e.target.value)} aria-label="Which shopkeeper">
+              {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
           </div>
-          <ShopPhone />
+          <div className="phone"><div className="phone-notch" /><ShopkeeperApp shopId={shopId} /></div>
         </section>
         <section className="col col-console">
-          <div className="col-label"><span>3</span> Owner dashboard · agent console</div>
-          <Console />
+          <div className="col-label"><span>3</span> Owner dashboard</div>
+          <div className="owner-pane"><OwnerApp /></div>
         </section>
       </main>
-      <footer className="foot">
-        Built for Hack2skill · Build with Google Gemini · by team {brand.team} · Prototype — WhatsApp & books are simulated; voice, reasoning and summaries are live Gemini.
-      </footer>
     </div>
   );
 }

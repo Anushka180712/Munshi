@@ -1,6 +1,6 @@
-// Mock backend operations. Each one is what a real Sheets/Firestore/WhatsApp call would do,
+// Backend operations (books live in the synced store). Each one is what a production API would do,
 // with the same guards a production system needs (no commit without a verified two-sided yes).
-import { store, log, metric, inr, type Draft, type LineItem, type Confirmation } from './store';
+import { store, log, metric, inr, notifyRep, type Draft, type LineItem, type Confirmation } from './store';
 import { LOCATIONS, NETWORKS, DEPOT } from './seed';
 import { brand } from '../../brand.config';
 
@@ -44,6 +44,7 @@ export function findShop(query: string) {
   const s = store.get();
   const loc = here();
   const ranked = s.shops
+    .filter((sh) => sh.status !== 'denied')
     .map((sh) => ({ sh, score: bestSim(query, [sh.name, sh.owner, ...sh.aliases, `${sh.name} ${sh.area}`]), dist: distanceM(loc, sh.gps) }))
     .filter((x) => x.score > 0.25)
     .sort((a, b) => b.score - a.score);
@@ -64,7 +65,9 @@ export function findShop(query: string) {
     };
   }
   const sh = pick.sh;
+  if (sh.status === 'blocked') return { found: false, blocked: true, message: `${sh.name} has blocked orders from this rep. Tell the rep; nothing can be booked here.` };
   return {
+    connection: sh.status === 'pending' ? 'PENDING — shopkeeper has not accepted yet; they will see a connect request together with the order' : 'connected',
     found: true,
     shop_id: sh.id,
     name: sh.name,
@@ -74,7 +77,8 @@ export function findShop(query: string) {
     resolved_by: resolvedBy,
     outstanding_balance: sh.balance,
     credit_limit: sh.creditLimit,
-    whatsapp_registered: true,
+    on_munshi_app: true,
+    remote_order: loc && distanceM(loc, sh.gps) > 300 ? 'rep is not at the shop (remote order) — fine' : undefined,
     last_visit_days_ago: sh.history?.daysAgo,
     last_order: s.orders.filter((o) => o.shopId === sh.id).slice(-1).map((o) => o.items.map((i) => `${i.qty} peti ${i.name}`).join(', '))[0] ?? sh.history?.lastOrder,
     note: sh.history?.note,
@@ -120,6 +124,7 @@ export function prepareEntry(a: PrepareArgs) {
   const s = store.get();
   const shop = s.shops.find((x) => x.id === a.shop_id);
   if (!shop) return { ok: false, error: `Unknown shop_id ${a.shop_id}. Call find_shop first.` };
+  if (shop.status === 'blocked' || shop.status === 'denied') return { ok: false, error: `${shop.name} has ${shop.status} this rep. Cannot book.` };
 
   const problems: string[] = [];
   const items: LineItem[] = [];
@@ -131,7 +136,10 @@ export function prepareEntry(a: PrepareArgs) {
     if (p.stockPeti === 0) { problems.push(`${p.name} is out of stock`); continue; }
     if (qty > p.stockPeti) problems.push(`Only ${p.stockPeti} peti of ${p.name} in stock (asked ${qty})`);
     const q = Math.min(qty, p.stockPeti);
-    items.push({ sku: p.sku, name: p.name, qty: q, unit: 'peti', rate: p.ratePerPeti, amount: q * p.ratePerPeti, packs: q * p.packsPerPeti });
+    // Shopkeeper's own price list wins (their agreed rate and discount for this item).
+    const c = shop.catalog?.find((x) => x.sku === p.sku);
+    const rate = Math.round((c?.rate ?? p.ratePerPeti) * (1 - (c?.discountPct ?? 0) / 100));
+    items.push({ sku: p.sku, name: p.name, qty: q, unit: 'peti', rate, amount: q * rate, packs: q * p.packsPerPeti });
   }
 
   const orderTotal = items.reduce((t, x) => t + x.amount, 0);
@@ -232,7 +240,7 @@ export function ownerDecide(draftId: string, approve: boolean) {
   log('approval', approve ? 'Owner APPROVED credit' : 'Owner REJECTED credit', { ok: approve });
 }
 
-// ───────────────────────── WhatsApp (simulated Cloud API) ─────────────────────────
+// ───────────────────────── Shopkeeper's Munshi app (push; WhatsApp only as backup) ─────────────────────────
 export function requestShopkeeperConfirmation(draftId: string) {
   const s = store.get();
   const d = s.drafts.find((x) => x.id === draftId);
@@ -252,7 +260,7 @@ export function requestShopkeeperConfirmation(draftId: string) {
     x.wa = { sentAt, network };
     x.confirmation = undefined;
   });
-  log('whatsapp', `WhatsApp → ${shop.owner} (${shop.whatsapp})`, { detail: `Template "order_confirm" · network ${net.label}` });
+  log('whatsapp', `Sent to ${shop.owner}'s Munshi app`, { detail: `${shop.status === 'pending' ? 'with a first-time connect request · ' : ''}push over ${net.label} · WhatsApp backup if not opened` });
 
   // Delivery happens asynchronously, like a real webhook.
   (async () => {
@@ -264,8 +272,8 @@ export function requestShopkeeperConfirmation(draftId: string) {
       if (failed) x.wa.failed = true; else x.wa.deliveredAt = Date.now();
     });
     if (failed) {
-      log('error', 'WhatsApp not delivered (no signal)', { ok: false, detail: 'Fallback: shopkeeper can confirm on the rep\'s phone with their voice, or later when online.' });
-      window.dispatchEvent(new CustomEvent('munshi:event', { detail: `[EVENT] WhatsApp to ${shop.owner} for ${draftId} FAILED to deliver (no signal). Tell the rep: ask the shopkeeper to say "haan" into the rep's phone for a voice-verified confirmation, or it will be retried automatically.` }));
+      log('error', "Shopkeeper's phone has no signal", { ok: false, detail: 'Will auto-retry; WhatsApp/SMS backup queued.' });
+      notifyRep(`[EVENT] Could not reach ${shop.owner}'s phone for ${draftId} (no signal). It will retry automatically when their signal returns. Tell the rep briefly.`);
     } else {
       const ms = Date.now() - sentAt;
       metric('whatsapp', ms, 'delivered');
@@ -276,26 +284,45 @@ export function requestShopkeeperConfirmation(draftId: string) {
   return {
     ok: true,
     status: 'sent',
-    to: `${shop.owner} (${shop.whatsapp})`,
-    message: `Sent to ${shop.owner}'s registered WhatsApp. Tell the rep briefly. Do NOT commit yet: you will receive an [EVENT] when the shopkeeper confirms or rejects.`,
+    to: `${shop.owner} (Munshi app)`,
+    message: `Sent to ${shop.owner}'s own Munshi app${shop.status === 'pending' ? ' along with a first-time connect request' : ''}. They can change prices/discount before confirming — the shopkeeper has the final say. Tell the rep briefly. Do NOT commit yet: you will receive an [EVENT] when the shopkeeper confirms or rejects.`,
   };
 }
 
 /** Called by the shopkeeper phone UI when they tap Confirm / reply by voice / reject. */
-export function recordShopkeeperReply(draftId: string, c: Omit<Confirmation, 'distanceM'>) {
+export type PriceEdit = { sku: string; rate: number };
+
+/** Shopkeeper's final say: new rates per line and/or an order discount, applied before confirming. */
+function applyShopEdits(st: import('./store').State, draftId: string, edits: PriceEdit[], discountPct: number) {
+  const x = st.drafts.find((y) => y.id === draftId)!;
+  const changes: string[] = [];
+  x.items = x.items.map((i) => {
+    const e = edits.find((q) => q.sku === i.sku);
+    let rate = e ? Math.max(0, Math.round(e.rate)) : i.rate;
+    if (discountPct > 0) rate = Math.round(rate * (1 - discountPct / 100));
+    if (rate !== i.rate) changes.push(`${i.name}: ${inr(i.rate)} → ${inr(rate)}/peti`);
+    return { ...i, rate, amount: rate * i.qty };
+  });
+  if (!changes.length) return [];
+  x.orderTotal = x.items.reduce((t, i) => t + i.amount, 0);
+  x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
+  x.changes = [`Shopkeeper price: ${changes.join(', ')}${discountPct ? ` (incl. ${discountPct}% discount)` : ''}`];
+  x.version += 1;
+  return changes;
+}
+
+export function recordShopkeeperReply(draftId: string, c: Omit<Confirmation, 'distanceM'>, edits: PriceEdit[] = [], discountPct = 0) {
   const s = store.get();
   const d = s.drafts.find((x) => x.id === draftId);
   if (!d) return;
   const shop = s.shops.find((x) => x.id === d.shopId)!;
   const distance = distanceM(c.gps, shop.gps);
-  let verified = c.verified;
-  let reason = c.reason;
-  if (verified && distance > 250) {
-    verified = false;
-    reason = `Location check failed: reply came from ${distance} m away from the shop`;
-  }
+  const verified = c.verified;
+  const reason = c.reason + (distance > 250 ? ` · replied from ${(distance / 1000).toFixed(1)} km away (own phone)` : '');
   const conf: Confirmation = { ...c, distanceM: distance, verified, reason };
+  let priceChanges: string[] = [];
   store.set((st) => {
+    if (verified) priceChanges = applyShopEdits(st, draftId, edits, discountPct);
     const x = st.drafts.find((y) => y.id === draftId)!;
     x.confirmation = conf;
     x.status = verified ? 'confirmed' : 'disputed';
@@ -308,12 +335,10 @@ export function recordShopkeeperReply(draftId: string, c: Omit<Confirmation, 'di
     ms: d.wa ? Date.now() - d.wa.sentAt : undefined,
   });
   const meta = `method=${c.method}${c.speakerScore != null ? `, voice match ${c.speakerScore.toFixed(2)} (threshold ${c.speakerThreshold?.toFixed(2)})` : ''}, ${distance} m from shop, ${new Date(c.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}${c.transcript ? `, said: "${c.transcript}"` : ''}`;
-  window.dispatchEvent(
-    new CustomEvent('munshi:event', {
-      detail: verified
-        ? `[EVENT] Shopkeeper ${shop.owner} CONFIRMED ${draftId} (${meta}). Now call commit_entry for ${draftId}.`
-        : `[EVENT] Shopkeeper confirmation for ${draftId} NOT accepted: ${reason} (${meta}). Do NOT commit. Tell the rep what happened and what to fix.`,
-    })
+  notifyRep(
+      verified
+        ? `[EVENT] Shopkeeper ${shop.owner} CONFIRMED ${draftId} (${meta}).${priceChanges.length ? ` The shopkeeper set final prices (they have the final say): ${priceChanges.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Mention this to the rep in one line.` : ''} Now call commit_entry for ${draftId}.`
+        : `[EVENT] Shopkeeper confirmation for ${draftId} NOT accepted: ${reason} (${meta}). Do NOT commit. Tell the rep what happened and what to fix.`
   );
 }
 
@@ -344,7 +369,7 @@ export async function commitEntry(draftId: string) {
   if (d.items.length)
     await step('order_book.append', `${d.items.map((i) => `${i.qty}× ${i.name}`).join(', ')} = ${inr(d.orderTotal)}`, () =>
       store.set((st) => {
-        st.orders.push({ id: store.get().seq + '-O', draftId: d.id, shopId: d.shopId, items: d.items, total: d.orderTotal, at: Date.now() });
+        st.orders.push({ id: ref + '-O', draftId: d.id, shopId: d.shopId, items: d.items, total: d.orderTotal, at: Date.now() });
         bal += d.orderTotal;
         st.ledger.push({ id: ref + '-S', shopId: d.shopId, at: Date.now(), type: 'sale', amount: d.orderTotal, balanceAfter: bal, ref });
         d.items.forEach((i) => { const p = st.products.find((x) => x.sku === i.sku); if (p) p.stockPeti -= i.qty; });
@@ -363,7 +388,7 @@ export async function commitEntry(draftId: string) {
     );
   const receiptId = 'RCPT-' + d.id.split('-')[1];
   const upi = d.newBalance > 0 ? { amount: d.newBalance, link: upiLink(d.newBalance, receiptId) } : undefined;
-  await step('whatsapp.send_receipt', `${receiptId} → ${shop.owner}${upi ? ` · UPI link for ${inr(upi.amount)}` : ''}`, () =>
+  await step('app.send_receipt', `${receiptId} → ${shop.owner}${upi ? ` · UPI link for ${inr(upi.amount)}` : ''}`, () =>
     store.set((st) => {
       st.receipts.push({
         upi,
@@ -426,7 +451,7 @@ export function queryBooks(scope: 'shop' | 'today' | 'visits', shopQuery?: strin
 }
 
 // ───────────────────────── WhatsApp auto-retry ─────────────────────────
-/** Re-send undelivered WhatsApp messages (called when the network comes back + on a timer). */
+/** Re-send undelivered confirmations (called when the network comes back + on a timer). */
 export function retryUndelivered() {
   const s = store.get();
   if (s.settings.network === 'offline') return;
@@ -511,3 +536,49 @@ export function planRoute(): Omit<import('./store').RoutePlan, 'at' | 'narrative
 
 // ───────────────────────── offline queue ─────────────────────────
 export const offlineKey = (id: string) => `munshi-offline-${id}`;
+
+// ───────────────────────── shops: add / connect / catalog ─────────────────────────
+export function addShop(a: { name: string; owner?: string; area?: string; phone: string; gps?: { lat: number; lng: number }; source: 'map' | 'phone' | 'self'; addedBy?: string }) {
+  const s = store.get();
+  const phone = a.phone.replace(/\D/g, '').slice(-10);
+  const existing = s.shops.find((x) => x.phone === phone);
+  if (existing) {
+    if (a.source !== 'self' && existing.status === 'denied') store.set((st) => { st.shops.find((x) => x.id === existing.id)!.status = 'pending'; });
+    return { ok: true, shop: existing, existed: true };
+  }
+  const id = store.nextId('SH');
+  const shop = {
+    id,
+    name: a.name.trim(),
+    owner: a.owner?.trim() || a.name.trim().split(' ')[0],
+    area: a.area?.trim() || '',
+    whatsapp: `+91 ${phone.slice(0, 5)} ${phone.slice(5, 6)}•••${phone.slice(-1)}`,
+    phone,
+    gps: a.gps || here(),
+    balance: 0,
+    creditLimit: 10000,
+    aliases: [a.name.toLowerCase(), (a.owner || '').toLowerCase()].filter(Boolean),
+    status: (a.source === 'self' ? 'connected' : 'pending') as 'connected' | 'pending',
+    source: a.source,
+    addedBy: a.addedBy,
+  };
+  store.set((st) => { st.shops.push(shop); });
+  log('backend', a.source === 'self' ? `Shop registered: ${shop.name}` : `New shop added: ${shop.name}`, { detail: a.source === 'self' ? `by shopkeeper ${phone}` : `connect request sent to ${shop.whatsapp}`, ok: true });
+  return { ok: true, shop, existed: false };
+}
+
+export function respondConnection(shopId: string, status: 'connected' | 'denied' | 'blocked') {
+  const sh = store.get().shops.find((x) => x.id === shopId);
+  if (!sh) return;
+  store.set((st) => {
+    st.shops.find((x) => x.id === shopId)!.status = status;
+    if (status !== 'connected') st.drafts.forEach((d) => { if (d.shopId === shopId && !['committed', 'cancelled'].includes(d.status)) d.status = 'cancelled'; });
+  });
+  log('approval', status === 'connected' ? `${sh.name} accepted the rep` : status === 'denied' ? `${sh.name} denied the request` : `${sh.name} BLOCKED the rep`, { ok: status === 'connected' });
+  if (status !== 'connected') notifyRep(`[EVENT] ${sh.name} ${status === 'denied' ? 'declined the connection request' : 'blocked further orders'}. Any open order for them is cancelled. Tell the rep in one line.`);
+}
+
+export function saveCatalog(shopId: string, catalog: { sku: string; rate: number; discountPct: number }[]) {
+  store.set((st) => { st.shops.find((x) => x.id === shopId)!.catalog = catalog; });
+  log('backend', 'Shopkeeper updated their price list', { detail: `${catalog.length} items` , ok: true });
+}

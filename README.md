@@ -20,61 +20,72 @@ A distributor's sales rep visits ~25 kirana shops a day. Orders go into a pocket
 
 ## The idea
 
-The rep just **talks**, the way they already talk at the counter:
+**One app, three people.** The **rep** logs in with a username, the **shopkeeper** with their mobile number (OTP), the **owner** with theirs. Each sees only their own screens.
+
+The rep — at the counter, on the road or at home — just **talks**:
 
 > “Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”
 
-Munshi understands the Hinglish, finds the right shop, prices the order, reads it back, takes corrections mid-sentence — and then asks for the **Do-taraf haan** (two-sided yes):
+Munshi understands the Hinglish, finds the shop, prices it from **the shopkeeper's own price list**, reads it back, takes corrections mid-sentence — and then asks for the **Do-taraf haan** (two-sided yes):
 
 1. the **rep** says *haan* to the read-back, **and**
-2. the **shopkeeper** confirms from **their own registered WhatsApp** — a tap, or a voice reply matched to a one-time voice sample — stamped with **GPS distance and time**.
+2. the **shopkeeper** confirms in **their own Munshi app** — a tap, or a voice *haan* matched to a one-time voice sample — and **has the final say on price** (they can change a rate or give a discount before confirming).
 
-Only then are the order, payment, next visit and receipt written to the books. At 8 PM the owner gets a spoken summary.
+Only then are the order, payment, next visit and receipt written to the books — on every phone at once.
 
 ---
 
 ## Features
 
+### 👥 One app, role-based
+- **Rep**: username login · Munshi voice screen · Shops · Orders · Me.
+- **Shopkeeper**: mobile number + OTP (demo OTP shown on screen) · Inbox · Khata · My items · Me. New shops can **self-register**.
+- **Owner**: live agent console, approvals, books, route, 8 PM summary, voice lab.
+- **Installable PWA** — “Add to Home screen”, opens full-screen like a native app, even with no signal. No Play Store needed.
+- **Live sync between phones** with Firebase Firestore (free plan): the shopkeeper's confirm on their phone reaches Munshi on the rep's phone in about a second.
+
+### 🏪 Shops & connections
+- Rep's shop list with **search, dues, last order and a reorder tip** on every card; tap **Order by voice** to talk about that shop.
+- **Add a shop** by searching the map (OpenStreetMap, free) or by the **shopkeeper's phone number**.
+- First time, the shopkeeper gets a request: **Accept · Deny · Block**. Blocked shops can't be booked; Munshi tells the rep.
+
 ### 🎙️ Conversation
-- **Real-time voice** with Gemini Live native audio — sub-second replies, natural voice.
-- **Barge-in**: talk over Munshi and it stops instantly and listens.
+- **Real-time voice** with Gemini Live native audio — sub-second replies, natural voice, **barge-in** (talk over Munshi and it stops).
 - **Corrections** mid-flow — *“nahi nahi, bees nahi pachchees peti”* updates the same entry and highlights what changed.
-- **8 languages**: Hinglish, हिन्दी, मराठी, English, தமிழ், বাংলা, ગુજરાતી, తెలుగు — Munshi speaks it and the rep app is labelled in it. Indian number words (*dedh hazaar, saade baara, pachchees*) and units (*peti*) understood.
-- **Type or photograph** instead of speaking: snap a **diary page or bill** and Gemini Vision turns it into the same entry.
+- **Order from anywhere** — no need to stand at the counter.
+- **8 languages**: Hinglish, हिन्दी, मराठी, English, தமிழ், বাংলা, ગુજરાતી, తెలుగు. **Auto-detected** from what you say — Munshi answers in it and the **whole app switches** (labels for extra languages are translated once by Gemini and cached).
+- **Type or photograph** a diary page / bill instead of speaking (Gemini Vision).
 
 ### 🤖 Agentic workflow (9 tools, real function calling)
 `find_shop` → `lookup_products` → `prepare_entry` → `request_owner_approval` → `request_shopkeeper_confirmation` → `commit_entry` (+ `query_books`, `plan_route`, `cancel_entry`)
-- **GPS-aware shop matching** — two “Sharma ji”s? Munshi picks the one you're standing in, or asks.
-- **Reorder nudges**: from each shop's order history Munshi estimates when stock runs out — *“Parle-G 7 din pehle 18 peti li thi (~2.6/din), ab tak khatam ho gaya hoga. 19 peti suggest karo.”* Shown as a tip on arrival and spoken in the conversation.
-- **Tomorrow's route**: *“Kal kahan jaana hai?”* → Munshi plans the beat from the godown, nearest-first, prioritising booked visits, udhaar to collect, reorders due and pending confirmations — with a mini map and a Gemini-written briefing.
-- **Proactive**: mentions the due balance when you arrive.
-- **Answers questions from the books** — *“Gupta ji ka kitna baaki hai?”*, *“aaj kitna cash aaya?”*.
-- **Commits four backend actions** after verification: order book, ledger payment, visit calendar, WhatsApp receipt.
-- **UPI payment link + QR on the receipt** for any balance due — a standard `upi://pay` link, works with every UPI app, no payment gateway or fees.
+- **Shopkeeper's price list** (rate + discount per item) is used automatically; the shopkeeper can still change it when confirming, and Munshi tells the rep the final total.
+- **Reorder nudges** from order history — *“Parle-G 7 din pehle 18 peti li thi (~2.6/din), ab tak khatam ho gaya hoga. 19 peti suggest karo.”*
+- **Tomorrow's route**: *“Kal kahan jaana hai?”* → nearest-first plan from the godown (booked visits, udhaar, reorders, pending confirmations) with a mini map and a Gemini briefing.
+- **Answers from the books** — *“Gupta ji ka kitna baaki hai?”*, *“aaj kitna cash aaya?”*.
+- **Commits four backend actions** after verification: order book, ledger payment, visit calendar, receipt (with **UPI link + QR**, no gateway, no fees).
 
 ### 🛡️ Trust & human approval
-- **Do-taraf haan**: nothing is saved on the rep's word alone. The backend **blocks** `commit_entry` until the shopkeeper's yes is verified.
-- **On-device voice match** against a one-time sample + **GPS distance** check + time stamp.
+- **Do-taraf haan**: the backend **blocks** `commit_entry` until the shopkeeper's yes is verified.
+- **On-device voice match** + time and location stamp on every yes.
 - **Owner approval** when an order would cross a shop's credit limit.
-- **Dispute proof**: play back the shopkeeper's own recorded *haan* from the books.
+- **Dispute proof**: play back the shopkeeper's own recorded *haan*.
 
-### 🌧️ Built for noisy counters & weak networks (judges' feedback)
-- **Noisy counter mode** — mixes real market noise (traffic, crowd babble, steel clanks) into the live mic so you can see Munshi still understand, or ask only for the missing part instead of guessing.
-- **Voice reliability lab** — scores the enrolled shopkeeper vs 8 impostor voices at 5 noise levels, with an adjustable threshold and the policy at each level.
-- **Noise-aware policy** — Munshi estimates the SNR of a voice reply; when it's too noisy to trust, it asks for a **tap from the registered number** instead.
-- **Offline mode** — no signal? The mic still works: each entry is saved on the phone as a voice note with location and time, then **auto-synced** when the signal returns (Gemini transcribes and extracts it, and Munshi walks the rep through confirming it).
-- **WhatsApp network simulator** (4G / 3G / 2G / no signal) with measured delivery time, **auto-retry** when signal returns, and a voice fallback on the rep's phone.
+### 📒 Shopkeeper's khata
+- Total due, orders and payments at a glance, **UPI QR** to pay the balance.
+- Full history of **orders, payments and pending confirmations** with **filters** (All / Orders / Payments / Pending) and search; every entry links its receipt.
+- **My items**: choose what you stock, set your rate and discount per item.
 
-### 📊 Owner dashboard & transparency
-- **Live agent console**: every tool call with arguments, result and milliseconds; guards, barge-ins and exceptions highlighted.
-- **Latency view**: voice→voice p50/p90, tool time, WhatsApp delivery, shopkeeper turnaround.
-- **Books**: entries, ledger (khata), visit plan, udhaar vs credit limit per shop.
-- **8 PM spoken summary** in Hinglish, written and voiced by Gemini.
+### 🌧️ Noisy counters & weak networks
+- **Automatic noise detection** from the mic (no button): Munshi shows the level, turns on a **noise gate** between words (so background clatter isn't transcribed as random words), uses calmer turn-taking, and double-checks numbers when it's loud.
+- **Voice reliability lab** — enrolled shopkeeper vs 8 impostor voices at 5 noise levels, adjustable threshold; when a voice reply is too noisy (SNR < 12 dB) Munshi asks for a tap instead.
+- **Offline mode** — no signal? Entries are saved on the phone as voice notes and **auto-synced** when the signal returns.
+- **Auto-retry** of confirmations when the shopkeeper's phone comes back online.
+
+### 📊 Owner dashboard
+- **Live agent console** (every tool call, args, result, ms), **latency** (voice→voice p50/p90, tools, delivery, shopkeeper turnaround), **books**, **approvals**, **route**, **8 PM spoken summary**.
 
 ### ♿ Easy & accessible
-- One big button. **Space** toggles the mic. **A+** big-text mode.
-- Screen-reader labels, live regions for Munshi's replies, visible keyboard focus, respects *reduced motion*.
-- Works on a phone (tabbed layout) and on a laptop (three-screen demo). Open the shopkeeper phone on a second device with `?view=shop`.
+- Big mic button, bottom navigation, **A+** big text, **Space** toggles the mic, screen-reader labels and live regions, visible focus, respects *reduced motion*.
 
 ---
 
@@ -82,7 +93,7 @@ Only then are the order, payment, next visit and receipt written to the books. A
 
 ```mermaid
 flowchart LR
-  subgraph Phone["📱 Rep's phone (browser PWA)"]
+  subgraph Phone["📱 Rep's phone (Munshi PWA)"]
     MIC["Mic 16 kHz PCM<br/>+ noisy-counter mixer"] --> WS
     WS["Gemini Live WebSocket<br/>(ephemeral token)"] --> SPK["Speaker 24 kHz<br/>barge-in aware"]
     WS <--> AG["Agent tool router<br/>9 function declarations"]
@@ -101,15 +112,15 @@ flowchart LR
     TTS["Gemini TTS"]
   end
 
-  subgraph Backend["🗂️ Books (mock backend)"]
-    SHOPS["Shops · price list"]
-    LEDGER["Ledger · orders · visits"]
-    AUDIT["Audit trail · metrics"]
+  subgraph Backend["🗂️ Books · Firebase Firestore (live sync)"]
+    SHOPS["Shops · connections · price lists"]
+    LEDGER["Ledger · orders · visits · receipts"]
+    AUDIT["Audit trail · metrics · events"]
   end
 
-  subgraph Shop["📲 Shopkeeper's WhatsApp"]
-    WA["Order card → Confirm / voice haan"]
-    VM["On-device voice match<br/>+ GPS + time stamp"]
+  subgraph Shop["📲 Shopkeeper's Munshi app"]
+    WA["Inbox → final price → Confirm / voice haan"]
+    VM["On-device voice match<br/>+ time & location stamp"]
   end
 
   TOK -. key stays here .-> LIVE
@@ -131,16 +142,16 @@ sequenceDiagram
   actor Rep
   participant M as Munshi (Gemini Live)
   participant B as Books
-  participant S as Shopkeeper WhatsApp
+  participant S as Shopkeeper app
   Rep->>M: "Sharma ji, bees peti Parle-G, 12,500 cash…"
   M->>B: find_shop · lookup_products · prepare_entry
   M-->>Rep: read-back "…Theek hai?"
   Rep->>M: "Nahi, pachchees peti" (barge-in)
   M->>B: prepare_entry (v2)
   Rep->>M: "Haan"
-  M->>S: request_shopkeeper_confirmation
-  S-->>S: voice match + GPS + time
-  S->>M: verified yes
+  M->>S: request_shopkeeper_confirmation (in-app)
+  S-->>S: final price · voice match · time stamp
+  S->>M: verified yes (synced via Firestore)
   M->>B: commit_entry → order · ledger · visit · receipt
   M-->>Rep: "Ho gaya. Receipt bhej di."
 ```
@@ -161,14 +172,16 @@ All model names are environment variables, with automatic fallback to the next m
 ```
 brand.config.ts        ← name, logo, colours, fonts, voice, UPI ID (change branding here only)
 api/session.ts         ← mints the Gemini Live token (server)
+src/backend/sync.ts    ← Firestore live sync between phones
 api/gemini.ts          ← vision, reply-intent, summary, TTS (server)
 src/agent/agent.ts     ← Munshi's instructions + tool declarations + router
 src/backend/           ← mock books: shops, products, ledger, WhatsApp, guards
 src/lib/live.ts        ← Gemini Live client (WebSocket, audio in/out, barge-in)
 src/lib/speaker.ts     ← on-device voiceprint, noise mixer, SNR estimate
 src/lib/offline.ts     ← offline voice-note queue + auto-sync
-src/i18n.ts            ← languages
-src/components/        ← rep phone, shopkeeper phone, console, voice lab
+src/i18n.ts, strings.ts ← languages + app labels
+src/lib/langdetect.ts  ← spoken-language detection
+src/components/        ← login, rep app, shopkeeper app, owner console, voice lab, demo view
 ```
 
 ---
@@ -191,23 +204,23 @@ Use Chrome, allow the microphone, and wear earphones for the cleanest barge-in.
 
 1. **vercel.com** → *Sign up with GitHub*.
 2. *Add New → Project* → import this repo.
-3. **Environment Variables** → `GEMINI_API_KEY` = your key. Optional: `DEMO_PASSCODE` to keep strangers off your free quota.
+3. **Environment Variables** → `GEMINI_API_KEY` = your key, and `VITE_FIREBASE_CONFIG` = your Firebase web config as one line of JSON (for sync between phones). Optional: `DEMO_PASSCODE` to keep strangers off your free quota.
 4. **Deploy**.
 
 The key lives only in Vercel's settings. `.env.local` is git-ignored.
 
-## Demo script (pick what fits in 2 minutes)
+## Demo script (2 minutes)
 
-1. **Shopkeeper phone** → *Record voice sample* (one time).
-2. **Mic** → *“Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”*
-3. Interrupt the read-back → *“Nahi nahi, pachchees peti.”*
-4. *“Haan, theek hai.”* → WhatsApp lands on the shopkeeper phone.
-5. Shopkeeper → *Reply “haan” by voice* → voice match + GPS stamp → Munshi saves four things.
-6. Turn on **🔊 Noisy counter**, ask *“Gupta ji ka kitna baaki hai?”*.
-7. Location → Gupta Provision: *“das peti Bourbon aur do peti Monaco”* → out of stock + credit limit → **Owner** tab → Approve.
-8. Set network to **No signal** → record an entry (saved on phone) → switch back → it syncs and Munshi picks it up.
-9. Ask *“Kal kahan jaana hai?”* → route; show the UPI QR on the receipt.
-10. **Owner → Play today's summary**, then show **Latency** and **Voice lab**.
+Open `/?demo` for the side-by-side view (rep phone · shopkeeper phone · owner dashboard), or use two real phones.
+
+1. **Shopkeeper** (98230 41231) → Inbox → *Record voice sample* (one time). Show **My items** with their own rate.
+2. **Rep** → Munshi → *“Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”*
+3. Interrupt the read-back → *“Nahi nahi, pachchees peti.”* → *“Haan, theek hai.”*
+4. **Shopkeeper** → order arrives → change the rate / give 2% → *Confirm* (or say *haan*) → Munshi tells the rep the final total and saves four things.
+5. **Khata** → filters, receipt, UPI QR.
+6. Rep → Shops → **Add shop** by phone → new shopkeeper sees **Accept / Deny / Block**.
+7. Speak in Hindi or Marathi → the whole app switches language.
+8. *“Kal kahan jaana hai?”* → route. Owner → summary, Latency, Voice lab.
 
 ## Voice lab — honest numbers
 
