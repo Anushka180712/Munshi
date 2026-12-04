@@ -74,8 +74,18 @@ Only then are the order, payment, next visit and receipt written to the books �
 - **Malik's approval** when an order would cross a shop's credit limit.
 - **Dispute proof**: play back the shopkeeper's own recorded *haan*.
 
+### ✅ Both sides confirm, in short checklists
+1. **Rep** builds the list (voice, typing, picker or a diary photo — all give the same tick list), unticks anything wrong, then says *“haan, confirm bhej do”* or taps Send. Only ticked items go.
+2. **Shopkeeper** unticks what isn't available — by tap, by typing *“Bourbon nahi hai”*, or by a voice note — and confirms. The rep sees the strikes at once.
+3. If the shopkeeper changed anything, the **rep gives the final OK** (tap or *“haan”*). No changes → saved straight away.
+4. The mic stays on until the rep turns it off; if the connection drops, Munshi reconnects into the same conversation by itself.
+
+### 💳 Payments, both sides
+- The **rep** shows the UPI QR from their phone (*Collect*) and taps **Money received** — or confirms a payment the shopkeeper reported.
+- The **shopkeeper** taps **I paid** (amount + UPI/cash); it shows as *waiting for rep* until the rep confirms. Every payment lands in the khata.
+
 ### 📒 Shopkeeper's khata
-- Total due, orders and payments at a glance, **UPI QR** to pay the balance.
+- Total due, orders and payments at a glance.
 - Full history of **orders, payments and pending confirmations** with **filters** (All / Orders / Payments / Pending) and search; every entry links its receipt.
 - **My items**: choose what you stock, set your rate and discount per item.
 

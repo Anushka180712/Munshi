@@ -1,12 +1,13 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
-import { createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import { receivePayment, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
 import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
+import { UpiQr } from './ShopApp';
 
 const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' ? s.userId : ''; };
 
@@ -59,6 +60,7 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
                 </div>
               )}
               {tips[0] && <div className="sc-tip">💡 {tips[0].text}</div>}
+              {l.status === 'connected' && <Collect shopId={sh.id} />}
               <div className="row-btns">
                 {l.status === 'connected' && <button className="btn-a ok" onClick={() => order(sh)}><Icon name="mic" size={15} /> {t('order_here')}</button>}
                 <a className="btn-a" href={gmapsLink(sh.gps)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> {t('open_gmaps')}</a>
@@ -69,6 +71,42 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
         })}
       </ul>
     </>
+  );
+}
+
+/** Rep collects money: shows the UPI QR to the shopkeeper, or confirms a payment the shopkeeper says they made. */
+function Collect({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
+  const [open, setOpen] = useState(false);
+  const [amt, setAmt] = useState(String(shop.balance));
+  const [mode, setMode] = useState<'upi' | 'cash' | 'cheque'>('upi');
+  const rep = repIdOf();
+  if (shop.balance <= 0 && !claims.length) return null;
+  return (
+    <div className="collect">
+      {claims.map((c) => (
+        <div key={c.id} className="claim">
+          <span>🏪 {inr(c.amount)} {c.mode.toUpperCase()}</span>
+          <button className="btn-a ok sm" onClick={() => receivePayment(shopId, c.amount, c.mode, rep, c.id)}>{t('confirm_receipt')}</button>
+        </div>
+      ))}
+      {shop.balance > 0 && !open && <button className="link small collect-link" onClick={() => { setOpen(true); setAmt(String(shop.balance)); }}>💳 {t('collect')} {inr(shop.balance)}</button>}
+      {open && (
+        <div className="collect-box">
+          <div className="filters">
+            {(['upi', 'cash', 'cheque'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{m.toUpperCase()}</button>)}
+          </div>
+          <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
+          {mode === 'upi' && +amt > 0 && <UpiQr link={upiLink(+amt, shop.id)} />}
+          <div className="row-btns">
+            <button className="btn-a ok" onClick={() => { const r = receivePayment(shopId, +amt, mode, rep); if (r.ok) setOpen(false); }}>✓ {t('got_money')}</button>
+            <button className="btn-a ghost-btn" onClick={() => setOpen(false)}>✕</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

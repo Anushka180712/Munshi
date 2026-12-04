@@ -1,9 +1,9 @@
 // The rep's live order list, edited by hand (tick, +/-, picker, Send). Munshi hears about every change.
 import { store, type Draft } from './store';
-import { prepareEntry, requestShopkeeperConfirmation, requestOwnerApproval } from './api';
+import { prepareEntry, requestShopkeeperConfirmation, requestOwnerApproval, setRepTick, repFinalApprove, repReopen } from './api';
 import { live } from '../lib/live';
 
-const OPEN: Draft['status'][] = ['draft', 'owner_approval', 'awaiting_shopkeeper', 'disputed'];
+const OPEN: Draft['status'][] = ['draft', 'owner_approval', 'awaiting_shopkeeper', 'shop_verified', 'disputed'];
 
 /** The order list currently on the rep's screen (for the selected shop), if still open. */
 export function activeList(s = store.get()) {
@@ -58,4 +58,26 @@ export function sendList() {
   const r = requestShopkeeperConfirmation(d.id);
   live.appEvent(`The rep pressed Send. The list (draft ${d.id}) was sent to the shopkeeper's app. Tell the rep in a few words; do not send again.`);
   return r;
+}
+
+export function tick(sku: string, on: boolean) {
+  const d = activeList();
+  if (!d) return;
+  setRepTick(d.id, sku, on);
+  const it = d.items.find((i) => i.sku === sku);
+  live.appEvent(`The rep ${on ? 'ticked' : 'unticked'} ${it?.name} on the list (draft ${d.id}). Unticked items are not sent. Don't comment unless asked.`);
+}
+
+export async function finalOk() {
+  const d = activeList();
+  if (!d || d.status !== 'shop_verified') return;
+  live.appEvent(`The rep tapped Final OK for ${d.id}; it is being saved now. Do not call commit_entry. Just tell the rep it's saved, in a few words.`);
+  return repFinalApprove(d.id);
+}
+
+export function changeList() {
+  const d = activeList();
+  if (!d) return;
+  repReopen(d.id);
+  live.appEvent(`The rep wants to change the list ${d.id} after the shopkeeper's check. It is editable again; listen for changes, then send again on "bhej do".`);
 }

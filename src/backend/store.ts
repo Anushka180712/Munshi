@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { SHOPS, PRODUCTS, USERS, LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
-export type LineItem = { sku: string; name: string; qty: number; unit: 'peti'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean };
+export type LineItem = { sku: string; name: string; qty: number; unit: 'peti'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
 export type ChatMsg = { id: string; from: 'rep' | 'shop'; text: string; at: number; voiceId?: string };
 
 export type Confirmation = {
@@ -26,6 +26,7 @@ export type DraftStatus =
   | 'draft' // being read back to the rep
   | 'owner_approval' // waiting for the owner (credit limit etc.)
   | 'awaiting_shopkeeper' // sent on WhatsApp
+  | 'shop_verified' // shopkeeper said yes but changed something → rep's final OK
   | 'confirmed' // shopkeeper verified yes
   | 'disputed' // shopkeeper said no / voice did not match
   | 'committed' // saved to books
@@ -104,6 +105,8 @@ export type State = {
   repEvents: { id: string; at: number; text: string; repId?: string }[];
   /** Short voice notes (opus, base64) attached to order chats. */
   voiceNotes: { id: string; at: number; mime: string; b64: string }[];
+  /** Payments: shopkeeper says "paisa diya", rep confirms "mil gaya" (or the rep records it directly). */
+  payments: { id: string; shopId: string; amount: number; mode: 'cash' | 'upi' | 'cheque'; status: 'claimed' | 'received'; at: number; by: 'shop' | 'rep'; repId?: string; receivedAt?: number; updatedAt?: number }[];
   // ── this device only ──
   session?: Session;
   settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };
@@ -118,7 +121,7 @@ export type State = {
 };
 
 export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus', 'myGps'] as const;
-export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
+export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'payments', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 
 const KEY = 'munshi-state-v7';
@@ -134,6 +137,7 @@ function initial(): State {
     users: structuredClone(USERS),
     links: structuredClone(LINKS),
     voiceNotes: [],
+    payments: [],
     shops: structuredClone(SHOPS),
     products: structuredClone(PRODUCTS),
     drafts: [],
@@ -188,7 +192,7 @@ function emit() {
 /** Stamp updatedAt on any draft/shop that changed, so two phones can merge safely. */
 function stamp(prev: State, next: State) {
   const now = Date.now();
-  for (const k of ['drafts', 'shops', 'users', 'links'] as const) {
+  for (const k of ['drafts', 'shops', 'users', 'links', 'payments'] as const) {
     const before = new Map((prev[k] as { id: string }[]).map((x) => [x.id, JSON.stringify(x)]));
     (next[k] as { id: string; updatedAt?: number }[]).forEach((x) => {
       const b = before.get(x.id);

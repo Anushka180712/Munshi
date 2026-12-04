@@ -187,6 +187,22 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
 
+    if (b.task === 'shop-reply') {
+      // Shopkeeper says / types what they can't supply ("tel aur chai nahi hai") → which list items to untick.
+      const list = (b.items || []).map((i: any) => `${i.sku}: ${i.name}`).join('\n');
+      const parts: any[] = [];
+      if (b.audio) parts.push({ inlineData: { mimeType: b.mimeType || 'audio/webm', data: b.audio } });
+      parts.push({ text:
+        `An Indian shopkeeper is checking an order list from a sales rep. ${b.audio ? 'Listen to their voice message' : `Their typed message: "${b.text}"`}. ` +
+        'People mix languages (Hindi, English, Marathi…). Find which of these list items they say they do NOT have / cannot supply / want removed ("nahi hai", "khatam", "hata do", "tick hata do", "untick"). ' +
+        'Only use SKUs from the list. Also give the exact transcript (their own words and language mix) and a very short note for the rep (max 8 words, same language), or empty if nothing else was said.\nList:\n' + list });
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { transcript: { type: 'STRING' }, unavailable_skus: { type: 'ARRAY', items: { type: 'STRING' } }, note: { type: 'STRING' } }, required: ['transcript', 'unavailable_skus'] } },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
     if (b.task === 'transcribe') {
       // Shopkeeper's short voice message to the rep → text, in the words and language they used.
       const { j, model } = await generateWithFallback(key, {

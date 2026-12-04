@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
-import { updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
+import { claimPayment, updateShopDetails, recordShopkeeperReply, respondLink, saveCatalog, upiLink, setItemAvailable, addMessage, pinShop, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink } from './MapView';
 import { distanceM } from '../backend/api';
@@ -17,7 +17,7 @@ const ENROL_MS = 5000;
 const REPLY_MS = 3500;
 export const enrolKey = (shopId: string) => `munshi-enrol-${shopId}`;
 
-function UpiQr({ link }: { link: string }) {
+export function UpiQr({ link }: { link: string }) {
   const q = qrcode(0, 'M');
   q.addData(link);
   q.make();
@@ -111,8 +111,20 @@ function LinkRequest({ linkId, shopId }: { linkId: string; shopId: string }) {
   );
 }
 
-/** Shopkeeper's note to the rep: typed, or spoken (kept as a voice note + written out). */
-function NoteBox({ draftId }: { draftId: string }) {
+/** Shopkeeper tells the rep what's missing — typed or spoken. Munshi unticks those items and sends a short note. */
+async function understandReply(d: Draft, body: { text?: string; audio?: string; mimeType?: string }) {
+  try {
+    const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'shop-reply', items: d.items.map((i) => ({ sku: i.sku, name: i.name })), ...body }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    (j.unavailable_skus || []).forEach((sku: string) => d.items.some((i) => i.sku === sku) && setItemAvailable(d.id, sku, false));
+    return { said: String(j.transcript || body.text || ''), note: String(j.note || '') };
+  } catch {
+    return { said: body.text || '', note: '' };
+  }
+}
+
+function NoteBox({ d }: { d: Draft }) {
   const t = useT();
   const [text, setText] = useState('');
   const [rec, setRec] = useState<MediaRecorder | null>(null);
@@ -126,7 +138,7 @@ function NoteBox({ draftId }: { draftId: string }) {
       const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 });
       const parts: Blob[] = [];
       mr.ondataavailable = (e) => parts.push(e.data);
-      const stopTimer = setTimeout(() => mr.state === 'recording' && mr.stop(), 15000);
+      const stopTimer = setTimeout(() => mr.state === 'recording' && mr.stop(), 20000);
       mr.onstop = async () => {
         clearTimeout(stopTimer);
         stream.getTracks().forEach((x) => x.stop());
@@ -136,30 +148,33 @@ function NoteBox({ draftId }: { draftId: string }) {
         const blob = new Blob(parts, { type: mr.mimeType });
         const b64 = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
         const id = Math.random().toString(36).slice(2, 10);
-        store.set((s) => { s.voiceNotes.push({ id, at: Date.now(), mime: mr.mimeType.split(';')[0], b64 }); if (s.voiceNotes.length > 15) s.voiceNotes.splice(0, s.voiceNotes.length - 15); });
-        let said = '';
-        try {
-          const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'transcribe', audio: b64, mimeType: mr.mimeType.split(';')[0] }) });
-          const j = await r.json();
-          if (r.ok) said = j.text || '';
-        } catch {}
-        addMessage(draftId, 'shop', said || '🎤', id);
+        const m = mr.mimeType.split(';')[0];
+        store.set((s) => { s.voiceNotes.push({ id, at: Date.now(), mime: m, b64 }); if (s.voiceNotes.length > 15) s.voiceNotes.splice(0, s.voiceNotes.length - 15); });
+        const r = await understandReply(d, { audio: b64, mimeType: m });
+        addMessage(d.id, 'shop', r.said || '🎤', id);
         setBusy(false);
       };
       mr.start();
       setRec(mr);
-    } catch (e) {
+    } catch {
       live.micPaused = false;
     }
   };
-  const send = () => { addMessage(draftId, 'shop', text); setText(''); };
+  const send = async () => {
+    const tx = text.trim();
+    if (!tx) return;
+    setText(''); setBusy(true);
+    await understandReply(d, { text: tx });
+    addMessage(d.id, 'shop', tx);
+    setBusy(false);
+  };
   return (
     <form className="note-box" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('write_comment')} aria-label={t('comment')} />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('tell_by_voice')} aria-label={t('comment')} />
       <button type="button" className={`mic-btn ${rec ? 'rec' : ''}`} onClick={voice} disabled={busy} aria-label={t('voice_msg')} title={t('voice_msg')}>
         {busy ? <span className="spinner" /> : rec ? '■' : <Icon name="mic" size={16} />}
       </button>
-      <button className="btn-a" disabled={!text.trim()}>{t('send')}</button>
+      <button className="btn-a" disabled={!text.trim() || busy}>{t('send')}</button>
     </form>
   );
 }
@@ -227,7 +242,6 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
   return (
     <div className="card order-card">
       <div className="card-h"><span className="pill-new">NEW</span> {repName} · {d.id} <span className="muted right">{d.wa ? time(d.wa.sentAt) : ''}</span></div>
-      <p className="muted small">{t('untick_hint')}</p>
       <div className="lines">
         {preview.map((i) => (
           <div className={`line tickable ${i.unavailable ? 'struck' : ''}`} key={i.sku}>
@@ -248,13 +262,13 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
         {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
       </div>
       <Messages d={d} />
-      <NoteBox draftId={d.id} />
+      <NoteBox d={d} />
       <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} · <span className="muted">{t('final_say')}</span></button>
       <div className="row-btns col">
         <button className="btn-a ok big" disabled={!delivered || rec !== 'idle'} onClick={() => tap(true)}><Icon name="check" size={18} /> {t('confirm')} {inr(total)}</button>
-        <button className="btn-a voice" disabled={!delivered || rec !== 'idle' || !vp} onClick={voice}>
+        {vp && <button className="btn-a voice" disabled={!delivered || rec !== 'idle'} onClick={voice}>
           {rec === 'reply' ? <><span className="rec-dot" /> … <Meter v={lvl} /></> : rec === 'checking' ? '…' : <><Icon name="mic" size={16} /> {t('voice_yes')}</>}
-        </button>
+        </button>}
         <button className="btn-a" disabled={!delivered || rec !== 'idle'} onClick={() => tap(false)}><Icon name="x" size={15} /> {t('reject')}</button>
       </div>
     </div>
@@ -352,6 +366,31 @@ export function PinShop({ shopId }: { shopId: string }) {
   );
 }
 
+/** Shopkeeper: "maine paisa diya" → the rep confirms "mil gaya". */
+function PaidBox({ shopId }: { shopId: string }) {
+  const t = useT();
+  const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
+  const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
+  const [open, setOpen] = useState(false);
+  const [amt, setAmt] = useState('');
+  const [mode, setMode] = useState<'cash' | 'upi' | 'cheque'>('upi');
+  if (shop.balance <= 0 && !claims.length) return null;
+  return (
+    <div className="card paid-box">
+      {claims.map((c) => <div key={c.id} className="claim">⏳ {inr(c.amount)} {c.mode.toUpperCase()} · {t('waiting_rep_confirm')}</div>)}
+      {!open ? (
+        shop.balance > 0 && <button className="btn-a" onClick={() => { setOpen(true); setAmt(String(shop.balance)); }}>₹ {t('paid_q')}</button>
+      ) : (
+        <form className="pay-row" onSubmit={(e) => { e.preventDefault(); const r = claimPayment(shopId, +amt, mode); if (r.ok) setOpen(false); }}>
+          <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
+          <select value={mode} onChange={(e) => setMode(e.target.value as any)} aria-label="Mode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="cheque">Cheque</option></select>
+          <button className="btn-a ok">{t('send')}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 type Filter = 'all' | 'orders' | 'payments' | 'pending';
 
 export function ShopKhata({ shopId }: { shopId: string }) {
@@ -384,16 +423,7 @@ export function ShopKhata({ shopId }: { shopId: string }) {
         <div className="kh-mini"><span>{t('orders')}</span><b>{inr(ordersTotal)}</b></div>
         <div className="kh-mini"><span>{t('paid')}</span><b>{inr(paidTotal)}</b></div>
       </div>
-      {shop.balance > 0 && (
-        <div className="card upi">
-          <UpiQr link={upiLink(shop.balance, lastReceipt?.id || shop.id)} />
-          <div>
-            <b>{t('pay_upi')} · {inr(shop.balance)}</b>
-            <span>GPay · PhonePe · Paytm · BHIM</span>
-            <a className="btn-a ok" href={upiLink(shop.balance, lastReceipt?.id || shop.id)}>{t('pay_upi')}</a>
-          </div>
-        </div>
-      )}
+      <PaidBox shopId={shopId} />
       <div className="filters" role="tablist">
         {(['all', 'orders', 'payments', 'pending'] as Filter[]).map((k) => (
           <button key={k} role="tab" aria-selected={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>

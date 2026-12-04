@@ -39,7 +39,7 @@ export const EN = {
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
   connecting: 'Connecting…', listening: 'Listening… tap to stop', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
   sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Writing the list',
-  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for admin', status_confirmed: 'Confirmed',
+  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for admin', status_confirmed: 'Confirmed', status_verified: 'Shopkeeper checked — give final OK', final_ok: 'Final OK', change_list: 'Change list', shop_changes: 'Shopkeeper changes', not_available: 'not available', collect: 'Collect', paid_q: 'I paid', got_money: 'Money received', payment_claims: 'Payments to confirm', amount: 'Amount', confirm_receipt: 'Received ✓', waiting_rep_confirm: 'waiting for rep to confirm', tell_by_voice: 'Say or type what is missing',
   next_visit: 'Next visit', receipt: 'Receipt', from_rep: 'From your rep', items: 'items', search: 'Search',
 } as const;
 
@@ -81,7 +81,7 @@ const HINDI: Dict = {
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',
   connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बंद करने के लिए दबाएँ', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
   sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'लिस्ट बन रही है',
-  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'एडमिन का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया',
+  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'एडमिन का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया', status_verified: 'दुकानदार ने जाँचा — फ़ाइनल OK दें', final_ok: 'फ़ाइनल OK', change_list: 'लिस्ट बदलें', shop_changes: 'दुकानदार के बदलाव', not_available: 'उपलब्ध नहीं', collect: 'पैसा लें', paid_q: 'मैंने पैसा दिया', got_money: 'पैसा मिल गया', payment_claims: 'पैसे की पुष्टि करें', amount: 'रकम', confirm_receipt: 'मिल गया ✓', waiting_rep_confirm: 'रेप की पुष्टि बाकी', tell_by_voice: 'बोलिए या लिखिए क्या नहीं है',
   next_visit: 'अगली विज़िट', receipt: 'रसीद', from_rep: 'आपके रेप से', items: 'आइटम', search: 'खोजें',
 };
 

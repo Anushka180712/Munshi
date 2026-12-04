@@ -10,7 +10,8 @@ import { useT } from '../strings';
 import { log, metric } from '../backend/store';
 import { bytesToBase64 } from '../lib/audio';
 import { recordOfflineNote } from '../lib/offline';
-import { reorderSuggestions } from '../backend/api';
+import { reorderSuggestions, findShop, lookupProducts } from '../backend/api';
+import { addToList } from '../backend/orderList';
 
 /** Shrink a camera photo to ≤1280 px JPEG so upload + Gemini stay fast on 3G. */
 async function shrinkImage(file: File): Promise<string> {
@@ -95,9 +96,9 @@ export function RepVoice() {
     setText('');
   };
 
+  // Diary / bill photo → the same tick list as speaking (works with or without the mic on).
   const onPhoto = async (f?: File) => {
     if (!f) return;
-    if (status !== 'live') { setErr('Pehle mic dabaiye (session start karein).'); return; }
     setErr('');
     setPhotoBusy(true);
     const t0 = performance.now();
@@ -108,14 +109,25 @@ export function RepVoice() {
       if (!r.ok) throw new Error(j.error);
       const ms = performance.now() - t0;
       metric('tool', ms, 'vision');
-      const items = (j.items || []).map((i: any) => `${i.qty_peti ?? '?'} peti ${i.product}`).join(', ');
-      log('tool', `Gemini Vision: read ${j.kind} photo`, { ok: true, ms: Math.round(ms), detail: `${j.model} → ${j.shop || 'shop?'}: ${items || 'no items'}${j.payment_amount ? ` · ₹${j.payment_amount} ${j.payment_mode || ''}` : ''}${j.unclear ? ` · unclear: ${j.unclear}` : ''}` });
-      live.sendText(`[EVENT] The rep photographed a ${j.kind} page instead of speaking. Read from the photo: shop "${j.shop || 'not written — use the current shop / ask'}"; items: ${items || 'none'}; payment: ${j.payment_amount || 0} ${j.payment_mode || ''}; next visit: ${j.next_visit || 'not written'}${j.unclear ? `; unclear: ${j.unclear}` : ''}. Process it like a spoken order and read back.`);
+      log('tool', `Gemini Vision: read ${j.kind} photo`, { ok: true, ms: Math.round(ms), detail: `${j.model} → ${j.shop || 'shop?'}: ${(j.items || []).map((i: any) => `${i.qty_peti ?? '?'} ${i.product}`).join(', ') || 'no items'}` });
+      let shopId = store.get().focusShopId;
+      if (!shopId && j.shop) { const fs: any = findShop(j.shop); if (fs.found && fs.linked !== false) shopId = fs.shop_id; }
+      if (!shopId) { setErr(t('pick_shop')); return; }
+      store.set((x) => { x.focusShopId = shopId; });
+      const found = lookupProducts((j.items || []).map((i: any) => String(i.product)), shopId);
+      const added: string[] = [], missed: string[] = [];
+      found.forEach((x: any, k: number) => {
+        const qty = Math.max(1, Math.round(Number(j.items[k].qty_peti) || 1));
+        if (x.found) { addToList(shopId!, x.sku, qty); added.push(`${qty} ${x.name}`); } else missed.push(j.items[k].product);
+      });
+      if (missed.length) setErr(`? ${missed.join(', ')}`);
+      live.appEvent(`The rep photographed a ${j.kind} page; these items were added to the list: ${added.join(', ') || 'none'}${missed.length ? `; not matched: ${missed.join(', ')}` : ''}. Tell the rep in one short line.`);
     } catch (e: any) {
       setErr('Photo samajh nahi aayi: ' + (e.message || 'error'));
+    } finally {
+      setPhotoBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
     }
-    setPhotoBusy(false);
-    if (fileRef.current) fileRef.current.value = '';
   };
 
   const orbState = offRec ? 'listening' : status === 'connecting' ? 'connecting' : status !== 'live' ? 'idle' : speaking ? 'speaking' : 'listening';

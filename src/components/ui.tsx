@@ -37,13 +37,14 @@ export function Icon({ name, size = 18, className = '' }: { name: keyof typeof p
 import type { StrKey } from '../strings';
 
 export const STATUS_KEY: Record<Draft['status'], StrKey> = {
-  draft: 'status_draft', owner_approval: 'status_owner', awaiting_shopkeeper: 'status_awaiting', confirmed: 'status_confirmed', disputed: 'status_disputed', committed: 'status_saved', cancelled: 'status_cancelled',
+  draft: 'status_draft', owner_approval: 'status_owner', awaiting_shopkeeper: 'status_awaiting', shop_verified: 'status_verified', confirmed: 'status_confirmed', disputed: 'status_disputed', committed: 'status_saved', cancelled: 'status_cancelled',
 };
 
 export const STATUS_LABEL: Record<Draft['status'], string> = {
   draft: 'Writing the list',
   owner_approval: 'Waiting for admin',
   awaiting_shopkeeper: 'Waiting for shopkeeper',
+  shop_verified: 'Shopkeeper checked — your final OK',
   confirmed: 'Shopkeeper confirmed',
   disputed: 'Not verified',
   committed: 'Saved to books',
@@ -52,13 +53,13 @@ export const STATUS_LABEL: Record<Draft['status'], string> = {
 
 /** The three-step "Do-taraf haan" progress: rep yes → shopkeeper yes → saved. */
 export function HaanSteps({ d }: { d: Draft }) {
-  const repYes = ['awaiting_shopkeeper', 'confirmed', 'disputed', 'committed'].includes(d.status);
-  const shopYes = ['confirmed', 'committed'].includes(d.status);
+  const repYes = ['awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
+  const shopYes = ['shop_verified', 'confirmed', 'committed'].includes(d.status);
   const saved = d.status === 'committed';
   const steps = [
-    { label: 'Rep: haan', done: repYes, active: d.status === 'draft' || d.status === 'owner_approval' },
-    { label: 'Shopkeeper: haan', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
-    { label: 'Saved', done: saved, active: d.status === 'confirmed' },
+    { label: 'Rep', done: repYes, active: d.status === 'draft' || d.status === 'owner_approval' },
+    { label: 'Shopkeeper', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
+    { label: d.status === 'shop_verified' ? 'Rep: final OK' : 'Saved', done: saved, active: d.status === 'confirmed' || d.status === 'shop_verified' },
   ];
   return (
     <div className="haan-steps">

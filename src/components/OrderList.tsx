@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, store, inr, type Draft } from '../backend/store';
 import { shopSells } from '../backend/api';
-import { activeList, addToList, setQty, sendList } from '../backend/orderList';
+import { activeList, addToList, setQty, sendList, tick, finalOk, changeList } from '../backend/orderList';
 import { live } from '../lib/live';
 import { useT } from '../strings';
 import { HaanSteps, Icon, STATUS_KEY, time } from './ui';
@@ -69,7 +69,7 @@ export function OrderList() {
   return (
     <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
       <div className="ol-head">
-        <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable).length}` : ''} {open ? '▾' : '▸'}</button>
+        <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable && !i.off).length}` : ''} {open ? '▾' : '▸'}</button>
         <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
           <option value="">{t('pick_shop')}…</option>
           {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
@@ -81,15 +81,15 @@ export function OrderList() {
           {!!d?.items.length && (
             <ul className="ol-items">
               {d.items.map((i) => (
-                <li key={i.sku} className={i.unavailable ? 'struck' : ''}>
+                <li key={i.sku} className={i.unavailable ? 'struck' : i.off ? 'off' : ''}>
                   <label className="ol-tick">
-                    <input type="checkbox" checked={!i.unavailable} disabled={!!i.unavailable || d.status === 'committed'} onChange={() => setQty(i.sku, 0)} aria-label={`${i.name}`} />
-                    <span className="ol-name">{i.name}{i.unavailable && <em className="cant"> · {t('cant_supply')}</em>}</span>
+                    <input type="checkbox" checked={!i.unavailable && !i.off} disabled={!!i.unavailable || d.status !== 'draft'} onChange={(e) => tick(i.sku, e.target.checked)} aria-label={`${i.name}`} />
+                    <span className="ol-name">{i.name}{i.unavailable && <em className="cant"> · {t('not_available')}</em>}</span>
                   </label>
                   <span className="ol-qty">
-                    <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable}>−</button>
+                    <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable || !!i.off || i.qty <= 1}>−</button>
                     <b>{i.qty}</b>
-                    <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable}>+</button>
+                    <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable || !!i.off}>+</button>
                   </span>
                   <span className="ol-amt">{inr(i.amount)}</span>
                 </li>
@@ -99,6 +99,19 @@ export function OrderList() {
           )}
           {d?.notes.length ? <div className="draft-notes"><Icon name="alert" size={13} /> {d.notes.join(' · ')}</div> : null}
           {d && <Messages d={d} />}
+          {d?.status === 'shop_verified' && (
+            <div className="verify-box">
+              <b>{t('shop_changes')}:</b>
+              <ul>
+                {d.items.filter((i) => i.unavailable).map((i) => <li key={i.sku}>☐ {i.name} — {t('not_available')}</li>)}
+                {d.changes.filter((c) => c.startsWith('Shopkeeper price')).map((c) => <li key={c}>₹ {c.replace('Shopkeeper price: ', '')}</li>)}
+              </ul>
+              <div className="row-btns">
+                <button className="btn-a ok big" onClick={() => finalOk()}><Icon name="check" size={16} /> {t('final_ok')} · {inr(d.orderTotal)}</button>
+                <button className="btn-a" onClick={changeList}>{t('change_list')}</button>
+              </div>
+            </div>
+          )}
           {(!d || d.status === 'draft' || d.status === 'awaiting_shopkeeper') && (
             <div className="ol-add">
               <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('pick_item')}>
@@ -110,10 +123,10 @@ export function OrderList() {
             </div>
           )}
           {err && <div className="err">{err}</div>}
-          {d && d.status === 'draft' && !!d.items.length && (
+          {d && d.status === 'draft' && d.items.some((i) => !i.off) && (
             <button className="btn-a ok big" onClick={send}><Icon name="send" size={16} /> {t('send_list')}</button>
           )}
-          {d && d.status !== 'draft' && (
+          {d && d.status !== 'draft' && d.status !== 'shop_verified' && (
             <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}{d.receiptId ? ` · ${d.receiptId}` : ''}</span><HaanSteps d={d} /></div>
           )}
           {d && ['committed', 'cancelled'].includes(d.status) && (

@@ -172,7 +172,7 @@ export function prepareEntry(a: PrepareArgs) {
   }
   const prevDraft = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id) : undefined;
   // Keep the shopkeeper's ticks (items they cannot supply) when the rep edits the list.
-  items.forEach((i) => { if (prevDraft?.items.find((x) => x.sku === i.sku)?.unavailable) i.unavailable = true; });
+  items.forEach((i) => { const p = prevDraft?.items.find((x) => x.sku === i.sku); if (p?.unavailable) i.unavailable = true; if (p?.off) i.off = true; });
 
   const orderTotal = sumItems(items);
   const pay = Math.max(0, Math.round(Number(a.payment_amount || 0)));
@@ -216,7 +216,7 @@ export function prepareEntry(a: PrepareArgs) {
     changes,
     repId: prev?.repId ?? rep,
     messages: prev?.messages ?? [],
-    status: prev && prev.status === 'awaiting_shopkeeper' ? 'awaiting_shopkeeper' : 'draft',
+    status: prev && prev.status === 'awaiting_shopkeeper' ? 'awaiting_shopkeeper' : 'draft', // after shopkeeper changes, editing starts a new round
     wa: prev?.status === 'awaiting_shopkeeper' ? prev.wa : undefined,
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
@@ -284,13 +284,17 @@ export function requestShopkeeperConfirmation(draftId: string) {
     log('guard', 'Blocked: owner approval pending', { ok: false, detail: d.id });
     return { ok: false, blocked: true, error: 'Owner approval is still pending. Wait for it.' };
   }
-  if (!d.items.length && !d.payment.amount) return { ok: false, error: 'Nothing to confirm.' };
+  if (!d.items.some((i) => !i.off) && !d.payment.amount) return { ok: false, error: 'Nothing to send: every item is unticked.' };
   const shop = s.shops.find((x) => x.id === d.shopId)!;
   const network = s.settings.network;
   const net = NETWORKS[network];
   const sentAt = Date.now();
   store.set((st) => {
     const x = st.drafts.find((y) => y.id === draftId)!;
+    // Only the items the rep kept ticked go to the shopkeeper.
+    x.items = x.items.filter((i) => !i.off);
+    x.orderTotal = sumItems(x.items);
+    x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
     x.status = 'awaiting_shopkeeper';
     x.wa = { sentAt, network };
     x.confirmation = undefined;
@@ -360,7 +364,8 @@ export function recordShopkeeperReply(draftId: string, c: Omit<Confirmation, 'di
     if (verified) priceChanges = applyShopEdits(st, draftId, edits, discountPct);
     const x = st.drafts.find((y) => y.id === draftId)!;
     x.confirmation = conf;
-    x.status = verified ? 'confirmed' : 'disputed';
+    const changed = priceChanges.length > 0 || x.items.some((i) => i.unavailable);
+    x.status = !verified ? 'disputed' : changed ? 'shop_verified' : 'confirmed';
     if (x.wa) x.wa.readAt = x.wa.readAt ?? Date.now();
   });
   if (d.wa) metric('confirm', Date.now() - d.wa.sentAt, c.method);
@@ -373,7 +378,7 @@ export function recordShopkeeperReply(draftId: string, c: Omit<Confirmation, 'di
   const dropped = d.items.filter((i) => i.unavailable).map((i) => i.name);
   notifyRep(
       verified
-        ? `[EVENT] Shopkeeper ${shop.owner} CONFIRMED ${draftId} (${meta}).${dropped.length ? ` They cannot supply: ${dropped.join(', ')} (struck off; not billed).` : ''}${priceChanges.length ? ` The shopkeeper set final prices (they have the final say): ${priceChanges.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Mention this to the rep in one line.` : ''} Now call commit_entry for ${draftId}.`
+        ? `[EVENT] Shopkeeper ${shop.owner} CHECKED ${draftId} (${meta}).${dropped.length ? ` Not available: ${dropped.join(', ')} (struck off; not billed).` : ''}${priceChanges.length ? ` The shopkeeper set final prices (they have the final say): ${priceChanges.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Mention this to the rep in one line.` : ''} ${dropped.length || priceChanges.length ? `Tell the rep the changes in ONE short line and ask for the final OK. When the rep says yes (or taps Final OK) call commit_entry for ${draftId}. If the rep wants to change the list, call prepare_entry again.` : `No changes: call commit_entry for ${draftId} now.`}`
         : `[EVENT] Shopkeeper confirmation for ${draftId} NOT accepted: ${reason} (${meta}). Do NOT commit. Tell the rep what happened and what to fix.`,
       d.repId
   );
@@ -387,13 +392,13 @@ export async function commitEntry(draftId: string) {
   const d = s.drafts.find((x) => x.id === draftId);
   if (!d) return { ok: false, error: 'Unknown draft' };
   if (d.status === 'committed') return { ok: true, already: true, message: 'Already saved.' };
-  if (d.status !== 'confirmed' || !d.confirmation?.verified) {
+  if (!['confirmed', 'shop_verified'].includes(d.status) || !d.confirmation?.verified) {
     log('guard', `Commit BLOCKED for ${draftId}`, { ok: false, detail: `Status is "${d.status}". Two-sided yes (Do-taraf haan) is required before anything is saved.` });
     return { ok: false, blocked: true, error: `Cannot save: shopkeeper has not confirmed (status ${d.status}). Wait for the [EVENT].` };
   }
   const shop = s.shops.find((x) => x.id === d.shopId)!;
   const steps: { name: string; ms: number; detail: string }[] = [];
-  const supplied = d.items.filter((i) => !i.unavailable);
+  const supplied = d.items.filter((i) => !i.unavailable && !i.off);
   const step = async (name: string, detail: string, fn: () => void) => {
     const t = performance.now();
     await sleep(rand(80, 260));
@@ -579,7 +584,7 @@ export function planRoute(): Omit<import('./store').RoutePlan, 'at' | 'narrative
 export const offlineKey = (id: string) => `munshi-offline-${id}`;
 
 // ───────────────────────── shops, links, catalog ─────────────────────────
-export const sumItems = (items: LineItem[]) => items.filter((i) => !i.unavailable).reduce((t, x) => t + x.amount, 0);
+export const sumItems = (items: LineItem[]) => items.filter((i) => !i.unavailable && !i.off).reduce((t, x) => t + x.amount, 0);
 export const normPhone = (p: string) => p.replace(/\D/g, '').slice(-10);
 
 /** Create a shop record (shopkeeper signing up, or a rep adding a shop that is not on Munshi yet). */
@@ -742,5 +747,62 @@ export function updateShopDetails(shopId: string, d: { name: string; owner: stri
     if (st.session?.role === 'shop' && st.session.shopId === shopId && owner) st.session.name = owner;
   });
   log('backend', 'Shop details updated', { detail: name, ok: true });
+  return { ok: true };
+}
+
+// ───────────────────────── rep ticks + final OK ─────────────────────────
+/** Rep ticks / unticks an item on their own list (unticked items are not sent). */
+export function setRepTick(draftId: string, sku: string, on: boolean) {
+  store.set((st) => {
+    const x = st.drafts.find((y) => y.id === draftId);
+    const it = x?.items.find((i) => i.sku === sku);
+    if (!x || !it) return;
+    it.off = !on;
+    x.orderTotal = sumItems(x.items);
+    x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
+  });
+}
+
+/** Rep accepts the shopkeeper's changes → saved to the books. */
+export async function repFinalApprove(draftId: string) {
+  log('confirm', 'Rep gave the final OK', { ok: true, detail: draftId });
+  return commitEntry(draftId);
+}
+
+/** Rep wants to change the list after the shopkeeper's check → back to editing. */
+export function repReopen(draftId: string) {
+  store.set((st) => { const x = st.drafts.find((y) => y.id === draftId); if (x) { x.status = 'draft'; x.wa = undefined; x.confirmation = undefined; } });
+}
+
+// ───────────────────────── payments (both sides) ─────────────────────────
+function writePayment(shopId: string, amount: number, mode: string, ref: string) {
+  store.set((st) => {
+    const sh = st.shops.find((x) => x.id === shopId)!;
+    sh.balance = Math.max(0, sh.balance - amount);
+    st.ledger.push({ id: ref + '-P', shopId, at: Date.now(), type: 'payment', amount, mode, balanceAfter: sh.balance, ref });
+  });
+}
+/** Shopkeeper: "maine paisa diya". Waits for the rep's "mil gaya". */
+export function claimPayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque') {
+  if (!(amount > 0)) return { ok: false, error: 'Enter the amount' };
+  const id = store.nextId('PAY');
+  store.set((st) => { st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'claimed', at: Date.now(), by: 'shop' }); });
+  const reps = store.get().links.filter((l) => l.shopId === shopId && l.status === 'connected').map((l) => l.repId);
+  const sh = store.get().shops.find((x) => x.id === shopId)!;
+  reps.forEach((r) => notifyRep(`[EVENT] ${sh.name} says they paid ${inr(amount)} by ${mode}. Ask the rep in one short line to confirm it in the Shops tab once received.`, r));
+  log('backend', `${sh.name}: payment ${inr(amount)} sent (waiting for rep)`, { ok: true });
+  return { ok: true };
+}
+/** Rep: "paisa mil gaya" — confirms a shopkeeper's claim, or records money collected (cash or UPI QR). */
+export function receivePayment(shopId: string, amount: number, mode: 'cash' | 'upi' | 'cheque', repId?: string, claimId?: string) {
+  if (!(amount > 0)) return { ok: false, error: 'Enter the amount' };
+  const id = claimId || store.nextId('PAY');
+  store.set((st) => {
+    const c = st.payments.find((p) => p.id === id);
+    if (c) { c.status = 'received'; c.receivedAt = Date.now(); c.repId = repId; }
+    else st.payments.push({ id, shopId, amount: Math.round(amount), mode, status: 'received', at: Date.now(), by: 'rep', repId, receivedAt: Date.now() });
+  });
+  writePayment(shopId, Math.round(amount), mode, id);
+  log('backend', `Payment received ${inr(amount)} ${mode}`, { ok: true, detail: store.get().shops.find((x) => x.id === shopId)?.name });
   return { ok: true };
 }

@@ -65,8 +65,16 @@ export class LiveSession {
   private langVotes: string[] = [];
   onLevel?: (mic: number) => void;
 
-  async start(passcode?: string) {
+  private resumeHandle?: string;
+  private passcode?: string;
+  private retries = 0;
+  private resuming = false;
+
+  async start(passcode?: string, resume = false) {
     this.closedByUser = false;
+    this.resuming = resume;
+    if (!resume) { this.resumeHandle = undefined; this.retries = 0; }
+    this.passcode = passcode;
     this.warnedNoise = false;
     this.rmsHist = [];
     this.langVotes = [];
@@ -104,6 +112,8 @@ export class LiveSession {
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             contextWindowCompression: { slidingWindow: {} },
+            // Lets us reconnect into the same conversation if the connection drops.
+            sessionResumption: this.resumeHandle ? { handle: this.resumeHandle } : {},
             // Less jumpy turn-taking in noisy shops: background clatter shouldn't count as speech.
             realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', prefixPaddingMs: 120, silenceDurationMs: 600 } },
           },
@@ -122,12 +132,14 @@ export class LiveSession {
       };
       ws.onerror = () => rej(new Error('WebSocket error'));
       ws.onclose = (e) => {
-        if (!this.closedByUser) {
-          log('error', 'Live session closed', { ok: false, detail: `${e.code} ${e.reason || ''}`.trim() });
-          store.set((s) => { s.live = { status: e.code === 1000 ? 'idle' : 'error' }; });
-        }
+        const wasLive = store.get().live.status === 'live';
         rej(new Error(e.reason || `closed ${e.code}`));
         this.cleanup();
+        if (this.closedByUser) return;
+        // Keep listening until the rep turns it off: reconnect quietly into the same conversation.
+        if (wasLive && this.retries < 6) { this.reconnect(`${e.code} ${e.reason || ''}`.trim()); return; }
+        log('error', 'Live session closed', { ok: false, detail: `${e.code} ${e.reason || ''}`.trim() });
+        store.set((s) => { s.live = { status: 'error' }; });
       };
     });
 
@@ -181,8 +193,14 @@ export class LiveSession {
       }
       this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(out), mimeType: 'audio/pcm;rate=16000' } } }));
     });
-    // Kick off the greeting
+    this.retries = 0;
     const focus = store.get().shops.find((x) => x.id === store.get().focusShopId);
+    if (resume) {
+      // Same conversation continues; only remind Munshi if the server could not resume it.
+      if (!this.resumeHandle) this.sendText(`[EVENT] The connection dropped and came back. Do NOT greet. Continue silently.${focus ? ` Shop selected: "${focus.name}" (shop_id ${focus.id}).` : ''}${store.get().activeDraftId ? ` Current list: draft_id ${store.get().activeDraftId}.` : ''}`, true);
+      return;
+    }
+    // Kick off the greeting
     this.sendText(`[EVENT] Session started. Greet the rep.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}${store.get().activeDraftId ? ` The current order list is draft_id ${store.get().activeDraftId}; keep adding to it.` : ''}`, true);
   }
 
@@ -270,7 +288,8 @@ export class LiveSession {
       this.ws?.readyState === 1 && this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
     }
     if (m.toolCallCancellation) log('interrupt', 'Tool call cancelled (rep interrupted)', { detail: (m.toolCallCancellation.ids || []).join(', ') });
-    if (m.goAway) log('session', 'Server will rotate the session soon', { detail: m.goAway.timeLeft });
+    if (m.goAway) log('session', 'Server will rotate the session soon — reconnecting seamlessly', { detail: m.goAway.timeLeft });
+    if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) this.resumeHandle = m.sessionResumptionUpdate.newHandle;
   }
 
   /** Send typed text (or a system [EVENT]) to Munshi. */
@@ -286,7 +305,22 @@ export class LiveSession {
   }
 
   private sendEvent(text: string) {
-    if (!this.sendText(text)) log('error', 'Event could not reach Munshi (session not live)', { detail: text, ok: false });
+    // App events go to Munshi quietly; the rep hears Munshi's short reply instead of reading a system message.
+    if (!this.sendText(text, true)) log('error', 'Event could not reach Munshi (session not live)', { detail: text, ok: false });
+  }
+
+  private reconnect(why: string) {
+    this.retries++;
+    log('session', 'Connection dropped — reconnecting', { detail: `${why} · try ${this.retries}` });
+    store.set((s) => { s.live = { status: 'connecting' }; });
+    setTimeout(() => {
+      if (this.closedByUser) return;
+      this.start(this.passcode, true).catch(() => {
+        if (this.closedByUser) return;
+        if (this.retries < 6) { store.set((s) => { s.live = { status: 'live' }; }); this.cleanup(); this.reconnect('retry'); }
+        else store.set((s) => { s.live = { status: 'error' }; });
+      });
+    }, Math.min(4000, 400 * this.retries));
   }
 
   stop() {

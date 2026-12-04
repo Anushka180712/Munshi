@@ -157,7 +157,6 @@ export function Login() {
 
   return (
     <div className="login">
-      <AdminSwitch />
       <img src={brand.logo} alt="" className="login-logo" />
       <h1>{brand.name} <span className="native">{brand.nameNative}</span></h1>
       <p className="tag">{t('hero')}</p>
@@ -227,7 +226,8 @@ export function Login() {
 }
 
 /** Admin switch on the first page: one password (kept on the server), sees everything. */
-function AdminSwitch() {
+// Hidden for now (Udisha asked to keep the first page clean). Kept for later.
+export function AdminSwitch() {
   const t = useT();
   const [on, setOn] = useState(false);
   const [pw, setPw] = useState('');
