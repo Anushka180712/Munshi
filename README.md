@@ -33,6 +33,7 @@ If the shopkeeper writes *"60 nahi, 40 ho payega"*, the quantity changes everywh
 ## Features
 
 - **Voice clerk (Gemini Live):** any mix of Hindi, English and regional languages, barge-in, 12 real tools. "Kya kya hai?" gives categories, "atta hai kya?" gives brands with prices. Items not in the list become special requests. Mic turns off after 2 min of silence and after sending.
+- **Speak everywhere:** the malik and shopkeeper have a mic bar too: "Apna Stores wala approve karo", "haan, paise mil gaye".
 - **Malik:** one aggregated order board (Approve · At shop · Due · Paid) with bulk approve, credit-limit warnings, team invites and join requests, khata, today's summary.
 - **Shopkeeper:** untick what they can't supply, reply by text or voice note, confirm by tap or voice "haan", list of linked reps with remove/block.
 - **Rep:** find shops on the map with accurate GPS (or fix on map), link requests, orders split into In progress / Payment due / Paid.

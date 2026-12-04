@@ -27,6 +27,7 @@ One endpoint, `task` picks the job. Each task returns JSON (schema-constrained w
 | `summary` | Today's orders, payments, reps | Short text | Malik's "today's summary" |
 | `tts` | Text | Audio | Speaks the summary |
 | `route` | Planned stops | Spoken-style briefing | Route briefing in the console |
+| `command` | Malik's or shopkeeper's spoken command + list of on-screen items and allowed actions | transcript, action, item ids, reply | Mic bar for malik (approve, reject, final OK, pay cash) and shopkeeper (payment received / not, link requests) |
 | `translate-ui` | App labels | Labels in another language | Languages without built-in strings |
 
 ## 3. Model fallback

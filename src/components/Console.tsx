@@ -1,10 +1,11 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, repFinalApprove, rejectShopChanges, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
+import { ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { OrderPay } from './ShopApp';
+import { VoiceCmd, type CmdResult } from './VoiceCmd';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
@@ -385,8 +386,38 @@ function OrdersBoard() {
     sel.forEach((id) => ownerDecide(id, true)); setSel(new Set());
   };
   const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const voiceItems = orders.filter((d) => d.status === 'owner_approval' || d.status === 'shop_verified' || (d.status === 'committed' && ['unpaid', 'rejected'].includes(orderPay(d).status)))
+    .map((d) => ({ id: d.id, label: `${shop(d.shopId)?.name}, rep ${rep(d.repId)}, ${inr(d.orderTotal)}, ${d.status === 'owner_approval' ? 'waiting for approval' : d.status === 'shop_verified' ? 'shop changed it, needs final OK' : 'payment due'}${isOver(d) ? ', above credit limit' : ''}` }));
+  const onVoice = (r: CmdResult) => {
+    const want = (st: string, extra?: (d: (typeof orders)[number]) => boolean) => orders.filter((d) => d.status === st && (!extra || extra(d)) && (r.all || !r.ids.length ? true : r.ids.includes(d.id)));
+    const names = (ds: typeof orders) => ds.map((d) => shop(d.shopId)?.name).join(', ');
+    if (r.action === 'approve' || r.action === 'reject') {
+      const ds = want('owner_approval'); if (!ds.length) return 'Approve karne ko kuch nahi hai.';
+      ds.forEach((d) => ownerDecide(d.id, r.action === 'approve'));
+      const over = ds.filter(isOver).length;
+      return `${r.action === 'approve' ? '✓ Approved' : '✕ Rejected'}: ${names(ds)}${r.action === 'approve' && over ? ` (${over} limit se upar)` : ''}`;
+    }
+    if (r.action === 'final_ok' || r.action === 'cancel_order') {
+      const ds = want('shop_verified'); if (!ds.length) return 'Aisa koi order nahi jisme shop ne badlav kiya ho.';
+      ds.forEach((d) => (r.action === 'final_ok' ? repFinalApprove(d.id, 'malik') : rejectShopChanges(d.id, 'malik')));
+      return `${r.action === 'final_ok' ? '✓ OK diya' : '✕ Cancel kiya'}: ${names(ds)}`;
+    }
+    if (r.action === 'pay_cash') {
+      const ds = want('committed', (d) => ['unpaid', 'rejected'].includes(orderPay(d).status)); if (!ds.length) return 'Koi payment baaki nahi.';
+      ds.forEach((d) => payOrder(d.id, 'cash', 'malik'));
+      return `✓ Cash diya, shopkeeper ki haan ka intezaar: ${names(ds)}`;
+    }
+  };
   return (
     <>
+      {ownerId && <VoiceCmd role="owner" hint={'Boliye: "Apna Stores wala approve karo", "sab approve", "9 peti chalega"'} items={voiceItems} run={onVoice}
+        actions={[
+          { id: 'approve', desc: 'approve orders waiting for approval (send to shop)' },
+          { id: 'reject', desc: 'reject orders waiting for approval' },
+          { id: 'final_ok', desc: 'accept the shopkeeper\'s changed quantity (OK, chalega)' },
+          { id: 'cancel_order', desc: 'cancel an order the shopkeeper changed' },
+          { id: 'pay_cash', desc: 'malik paid cash for an order with payment due' },
+        ]} />}
       <div className="ob-head">
         <h4>Orders from your team</h4>
         <div className="filters">

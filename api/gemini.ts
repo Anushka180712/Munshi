@@ -214,6 +214,39 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
 
+    if (b.task === 'command') {
+      // Malik / shopkeeper speaks a command → which on-screen action, for which items.
+      const actions = (b.actions || []) as { id: string; desc: string }[];
+      const items = (b.items || []) as { id: string; label: string }[];
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts: [
+          { inlineData: { mimeType: b.mimeType || 'audio/wav', data: b.audio } },
+          { text:
+            `This is a ${b.role === 'shop' ? 'shopkeeper' : 'distributor owner (malik)'} in India speaking to the Munshi app (Hindi / English / Hinglish, maybe noisy).\n` +
+            'Transcribe it (Roman script), then pick the ONE action they want from this list, or "none":\n' +
+            actions.map((a) => `- ${a.id}: ${a.desc}`).join('\n') +
+            '\nItems on screen (use their ids in "ids"; match by shop name, rep name, amount; empty ids means all when they say "sab/all"):\n' +
+            (items.length ? items.map((i) => `- ${i.id}: ${i.label}`).join('\n') : '(none)') +
+            '\nAlso write "reply": one short line in the same language mix that says what you will do, or asks to repeat.' },
+        ] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              transcript: { type: 'STRING' },
+              action: { type: 'STRING', enum: [...actions.map((a) => a.id), 'none'] },
+              ids: { type: 'ARRAY', items: { type: 'STRING' } },
+              all: { type: 'BOOLEAN' },
+              reply: { type: 'STRING' },
+            },
+            required: ['transcript', 'action', 'reply'],
+          },
+        },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
     if (b.task === 'translate-ui') {
       // Translate the app's labels once per language (cached on the phone).
       const { j, model } = await generateWithFallback(key, {

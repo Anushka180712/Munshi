@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
+import { VoiceCmd } from './VoiceCmd';
 import { upiLinkFor, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
@@ -57,6 +58,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       {!shop.pinned && onPin && (
         <button className="card pin-nudge" onClick={onPin}>📍 {t('pin_hint')} →</button>
       )}
+      <ShopVoice shopId={shopId} />
       <PaidBox shopId={shopId} />
       {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
       {requests.map((l) => <LinkRequest key={l.id} linkId={l.id} shopId={shopId} />)}
@@ -383,6 +385,40 @@ export function PinShop({ shopId }: { shopId: string }) {
 }
 
 /** Shopkeeper: "maine paisa diya" → the rep confirms "mil gaya". */
+/** Shopkeeper speaks instead of tapping: payments and link requests. */
+function ShopVoice({ shopId }: { shopId: string }) {
+  const users = useStore((s) => s.users);
+  const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
+  const reqs = useStore((s) => s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep'));
+  const who = (id?: string) => users.find((u) => u.id === id)?.name || 'Rep';
+  const items = [
+    ...claims.map((c) => ({ id: c.id, label: `payment ${inr(c.amount)} ${c.mode} from ${c.by === 'malik' ? 'malik' : who(c.repId)}` })),
+    ...reqs.map((l) => ({ id: l.id, label: `link request from rep ${who(l.repId)}` })),
+  ];
+  return (
+    <VoiceCmd role="shop" hint={'Boliye: "haan paise mil gaye" ya "nahi mile"'} items={items}
+      actions={[
+        { id: 'received', desc: 'the shopkeeper got the payment (haan, mil gaya)' },
+        { id: 'not_received', desc: 'the shopkeeper did NOT get the payment (nahi mila)' },
+        { id: 'accept_link', desc: 'accept a rep\'s link request' },
+        { id: 'deny_link', desc: 'deny a rep\'s link request' },
+      ]}
+      run={(r) => {
+        const pick = <T extends { id: string }>(xs: T[]) => (r.all || !r.ids.length ? xs : xs.filter((x) => r.ids.includes(x.id)));
+        if (r.action === 'received' || r.action === 'not_received') {
+          const cs = pick(claims); if (!cs.length) return 'Koi payment check karne ko nahi.';
+          cs.forEach((c) => shopAnswerPayment(c.id, r.action === 'received'));
+          return `${r.action === 'received' ? '✓ Mil gaye' : '✕ Nahi mile'}: ${cs.map((c) => inr(c.amount)).join(', ')}`;
+        }
+        if (r.action === 'accept_link' || r.action === 'deny_link') {
+          const ls = pick(reqs); if (!ls.length) return 'Koi request nahi.';
+          ls.forEach((l) => respondLink(l.id, r.action === 'accept_link' ? 'connected' : 'denied'));
+          return `${r.action === 'accept_link' ? '✓ Jod diya' : '✕ Mana kiya'}: ${ls.map((l) => who(l.repId)).join(', ')}`;
+        }
+      }} />
+  );
+}
+
 function PaidBox({ shopId }: { shopId: string }) {
   const t = useT();
   const users = useStore((s) => s.users);
