@@ -2,7 +2,7 @@
 // local keys (session, settings, live audio state) stay on this device.
 // This is the "mock backend": shops, ledger, orders, visits, confirmations, audit trail.
 import { useSyncExternalStore } from 'react';
-import { SHOPS, PRODUCTS, USERS, LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
+import { PRODUCTS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
 export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
@@ -128,7 +128,9 @@ export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeD
 export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'payments', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 
-const KEY = 'munshi-state-v7';
+const KEY = 'munshi-state-v8';
+// Old saved data (with demo shops and people) is thrown away on first load.
+if (typeof window !== 'undefined') try { Object.keys(localStorage).filter((k) => /^munshi-state-v[0-7]$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
 
 /** First open: use the phone's own language. The user can change it on the first page. */
 function phoneLang(): LangKey {
@@ -138,11 +140,12 @@ function phoneLang(): LangKey {
 
 function initial(): State {
   return {
-    users: structuredClone(USERS),
-    links: structuredClone(LINKS),
+    // Fresh start: no demo people, shops or links. Only the company's price list.
+    users: [],
+    links: [],
     voiceNotes: [],
     payments: [],
-    shops: structuredClone(SHOPS),
+    shops: [],
     products: structuredClone(PRODUCTS),
     drafts: [],
     orders: [],

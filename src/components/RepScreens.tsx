@@ -196,9 +196,6 @@ function FindShops() {
       </div>
       <div className="map-legend"><i className="lg linked" /> {t('linked')} <i className="lg pending" /> {t('request_sent')} <i className="lg other" /> Munshi</div>
       {msg && <div className="note">{msg}</div>}
-      {nearby < 3 && me && !fixing && (
-        <button className="btn-a" onClick={() => { seedDemoShopsAround(center); setMsg('✓ Demo shops placed around you'); }}>🧪 {t('demo_shops')}</button>
-      )}
       {!results.length && <div className="empty-card">{t('no_shops_here')}</div>}
       <ul className="shop-list">
         {results.map(({ sh, km, st }) => (
