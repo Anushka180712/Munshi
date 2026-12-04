@@ -1,7 +1,7 @@
 // The role apps. Each person logs in and sees only their own data; Admin sees everything.
 import { useEffect, useState } from 'react';
 import { store } from '../backend/store';
-import { respondTeam } from '../backend/api';
+import { respondTeam, findOwners, requestJoinOwner, removeFromTeam } from '../backend/api';
 import { myLocation } from './MapView';
 import { useStore } from '../backend/store';
 import { RepVoice } from './RepVoice';
@@ -51,20 +51,40 @@ function MyTeam({ repId }: { repId: string }) {
   const t = useT();
   const me = useStore((s) => s.users.find((u) => u.id === repId));
   const owner = useStore((s) => s.users.find((u) => u.id === me?.ownerId));
-  if (!owner) return null;
+  const [q, setQ] = useState('');
+  const hits = findOwners(q);
+  const st = me?.teamStatus;
+  const who = owner && <><b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''}</>;
   return (
-    <div className="card team-card">
-      <div className="card-h">👤 {t('team')}</div>
-      {me?.teamStatus === 'invited' ? (
+    <div className="card team-card" id="my-malik">
+      <div className="card-h">👤 {t('your_owner')}</div>
+      {owner && st === 'invited' && (
         <>
-          <p><b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''} {t('team_invite')}</p>
+          <p>{who} {t('team_invite')}</p>
           <div className="row-btns">
             <button className="btn-a ok" onClick={() => respondTeam(repId, true)}>{t('accept')}</button>
             <button className="btn-a" onClick={() => respondTeam(repId, false)}>{t('deny')}</button>
           </div>
         </>
-      ) : (
-        <p>{t('your_owner')}: <b>{owner.name}</b>{owner.company ? ` · ${owner.company}` : ''}</p>
+      )}
+      {owner && st === 'requested' && (
+        <p>⏳ {t('join_sent')} {who} · <button className="link" onClick={() => removeFromTeam(repId)}>{t('cancel')}</button></p>
+      )}
+      {owner && st === 'active' && (
+        <p>✓ {who}{owner.phone ? <span className="muted small"> · {owner.phone}</span> : null} · <button className="link small" onClick={() => { if (confirm(t('leave_team') + '?')) removeFromTeam(repId); }}>{t('leave_team')}</button></p>
+      )}
+      {(!owner || !st) && (
+        <>
+          <p className="muted small">{t('no_malik')}</p>
+          <input className="search" placeholder={t('find_malik')} value={q} onChange={(e) => setQ(e.target.value)} />
+          {q.trim().length >= 2 && !hits.length && <p className="muted small">{t('no_malik_found')}</p>}
+          <ul className="pick-list">
+            {hits.map((o) => (
+              <li key={o.id}><span><b>{o.name}</b>{o.company ? ` · ${o.company}` : ''}</span>
+                <button className="btn-a" onClick={() => { requestJoinOwner(repId, o.id); setQ(''); }}>{t('join_req')}</button></li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

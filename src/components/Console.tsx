@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam } from '../backend/api';
+import { ownerDecide, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation } from './MapView';
 import { DEPOT } from '../backend/seed';
@@ -40,7 +40,7 @@ function ConsoleInner({ mode }: { mode: 'owner' | 'admin' }) {
   const scoped = useScoped();
   const pending = scoped.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length;
   const all: { id: Tab; label: string; icon: string; badge?: number }[] = [
-    { id: 'team', label: 'Team sales', icon: 'user' },
+    { id: 'team', label: 'Team sales', icon: 'user', badge: scoped.users.filter((u) => u.role === 'rep' && u.teamStatus === 'requested').length },
     { id: 'owner', label: 'Approvals', icon: 'shield', badge: pending },
     { id: 'books', label: 'Books', icon: 'book' },
     { id: 'agent', label: 'Agent actions', icon: 'bolt' },
@@ -451,8 +451,10 @@ function Team() {
           <div key={r.id} className={`rep-card ${r.teamStatus === 'invited' ? 'invited' : ''}`}>
             <div className="rep-top">
               <div><b>{r.name}</b> <span className="muted small">{r.phone || r.email}</span></div>
-              {r.teamStatus === 'invited' ? <span className="chip">Invite sent</span> : <span className="chip ok">Active</span>}
-              {ownerId && <button className="link small" onClick={() => removeFromTeam(r.id)}>Remove</button>}
+              {r.teamStatus === 'invited' ? <span className="chip">Invite sent</span>
+                : r.teamStatus === 'requested' ? <span className="row-btns"><span className="chip">Wants to join</span>{ownerId && <><button className="btn ok" onClick={() => answerJoin(r.id, true)}>Accept</button><button className="btn" onClick={() => answerJoin(r.id, false)}>Deny</button></>}</span>
+                : <span className="chip ok">Active</span>}
+              {ownerId && r.teamStatus !== 'requested' && <button className="link small" onClick={() => removeFromTeam(r.id)}>Remove</button>}
             </div>
             <div className="rep-stats">
               <span><b>{shops.length}</b> shops</span>

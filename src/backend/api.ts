@@ -260,6 +260,8 @@ export function prepareEntry(a: PrepareArgs) {
 export function requestOwnerApproval(draftId: string, reason: string) {
   const d = store.get().drafts.find((x) => x.id === draftId);
   if (!d) return { ok: false, error: 'Unknown draft' };
+  const malik = d.repId ? ownerOf(d.repId) : undefined;
+  if (!malik) return { ok: false, error: 'This rep has no malik yet. Tell them to join their malik\'s team in the Me tab first.' };
   store.set((s) => {
     const x = s.drafts.find((y) => y.id === draftId)!;
     x.status = 'owner_approval';
@@ -267,7 +269,7 @@ export function requestOwnerApproval(draftId: string, reason: string) {
     x.ownerApproval = { reason: reason || (sh && x.newBalance > sh.creditLimit ? `New balance ${inr(x.newBalance)} exceeds credit limit ${inr(sh.creditLimit)}` : 'Rep asked the owner'), status: 'pending' };
   });
   log('approval', 'Owner approval requested', { detail: reason });
-  return { ok: true, status: 'pending', message: 'Owner has been notified on the dashboard. Tell the rep we are waiting for the owner. You will get an [EVENT] when the owner decides.' };
+  return { ok: true, status: 'pending', malik: malik.name, message: 'Owner has been notified on the dashboard. Tell the rep we are waiting for the owner. You will get an [EVENT] when the owner decides.' };
 }
 
 export function ownerDecide(draftId: string, approve: boolean) {
@@ -738,6 +740,23 @@ export function respondTeam(repId: string, accept: boolean) {
 export function removeFromTeam(repId: string) {
   store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = undefined; u.teamStatus = undefined; });
 }
+/** Rep looks for a malik by name, company or mobile. */
+export function findOwners(q: string) {
+  const s = store.get();
+  const qq = q.trim().toLowerCase(), ph = normPhone(q);
+  if (qq.length < 2) return [];
+  return s.users.filter((u) => u.role === 'owner' && (`${u.name} ${u.company || ''}`.toLowerCase().includes(qq) || (ph.length >= 4 && (u.phone || '').includes(ph)))).slice(0, 6);
+}
+/** Rep asks to join a malik's team. The malik accepts in Team. */
+export function requestJoinOwner(repId: string, ownerId: string) {
+  store.set((s) => { const u = s.users.find((x) => x.id === repId)!; u.ownerId = ownerId; u.teamStatus = 'requested'; });
+  log('approval', 'Rep asked to join a team', { ok: true });
+  return { ok: true };
+}
+/** Malik answers a rep's join request. */
+export function answerJoin(repId: string, accept: boolean) { respondTeam(repId, accept); }
+/** The rep's malik, only when the team link is active. */
+export const ownerOf = (repId: string) => { const s = store.get(); const r = s.users.find((u) => u.id === repId); return r?.teamStatus === 'active' ? s.users.find((u) => u.id === r.ownerId) : undefined; };
 /** Reps in this owner's team (active). */
 export const teamOf = (ownerId: string) => store.get().users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active');
 

@@ -1,5 +1,5 @@
 // Offline shell: the app opens with no signal (entries are then saved on the phone and synced later).
-const CACHE = 'munshi-v9';
+const CACHE = 'munshi-v10';
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/brand/logo.svg']))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
