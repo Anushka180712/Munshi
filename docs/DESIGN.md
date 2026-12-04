@@ -25,11 +25,11 @@
 ## Screens
 **Login:** language, text size, "Who are you?" (Sales rep / Shopkeeper / Owner), login or sign up, OTP, optional demo accounts.
 
-**Rep:** Munshi (mic, chat, live order list) · Shops (My shops with payment QR, Find shops with map) · Orders (In progress / Payment due / Paid) · Me (profile, UPI, My malik).
+**Rep:** Munshi (mic, chat, live order list) · Shops (My shops, pay a shop, Find shops with map) · Orders (In progress / Payment due / Paid) · Me (profile, UPI, My malik).
 
 **Shopkeeper:** Inbox (link requests, orders waiting, recent orders with Pay) · Khata · My items (own price list) · My shop (linked reps, shop details, map pin).
 
-**Malik:** Orders (stats, Approve / At shop / Due / Paid, today's summary) · Team (invite, join requests, per-rep sales) · Khata (payment QR, paid claims, books) · Me.
+**Malik:** Orders (stats, Approve / At shop / Due / Paid, today's summary) · Team (invite, join requests, per-rep sales) · Khata (entries and proof) · Me.
 
 ## Order list states shown to the rep
 Rep → Malik → Shopkeeper → Saved (`HaanSteps`). Struck rows = shopkeeper can't supply; `~~60~~ 40` = shopkeeper changed quantity; dashed rows = special requests with the shop's answer.
