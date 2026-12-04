@@ -15,6 +15,8 @@ export const EN = {
   not_on_munshi: 'Shop not on Munshi? Invite by number', invite: 'Invite', km_away: 'km away', no_shops_here: 'No shops found here.',
   my_shop: 'My shop', pin_shop: 'Shop location', pin_hint: 'Tap the map where your shop is, or use your location.', use_gps: 'Use my location', pin_saved: 'Location saved',
   order_list: 'Order list', add: 'Add', pick_item: 'Pick an item', send_list: 'Send to shopkeeper', list_empty: 'Speak or pick items. They appear here as you talk.',
+  you_here: 'You', your_loc: 'Your location', tap_map_me: 'Tap the map (or drag 📍) where you are', set_by_hand: 'set by hand', no_loc: 'Location not found. Tap Refresh or set it on the map.', done: 'Done', refresh: 'Refresh', fix_on_map: 'Fix on map',
+  mic_idled: 'Mic off after 2 min of silence. Tap to talk again.',
   pick_shop: 'Select a shop', cant_supply: 'Cannot supply', comment: 'Note', write_comment: 'Write a note for the rep…', voice_msg: 'Voice message', send: 'Send',
   being_prepared: 'Your rep is writing an order…', link_requests: 'Link requests', wants_link: 'wants to link with your shop',
   untick_hint: 'Untick what you cannot give. The rep sees it at once.', people: 'People', demo_shops: 'Place demo shops around me', sent_to_shop: 'Sent to shopkeeper',
@@ -39,7 +41,7 @@ export const EN = {
   hero: 'Just say it. The books are done.', hint: 'Tap the mic and talk the way you do at the shop:', tap: 'Tap to talk to Munshi',
   connecting: 'Connecting…', listening: 'Listening… tap to stop', speaking: 'Munshi is speaking — interrupt anytime', type: 'Or type…', photo: 'Diary photo',
   sync_live: 'Live sync', sync_local: 'This device only', status_awaiting: 'Waiting for shopkeeper', status_saved: 'Saved', status_draft: 'Writing the list',
-  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for admin', status_confirmed: 'Confirmed', status_verified: 'Shopkeeper checked — give final OK', final_ok: 'Final OK', change_list: 'Change list', shop_changes: 'Shopkeeper changes', not_available: 'not available', collect: 'Collect', paid_q: 'I paid', got_money: 'Money received', payment_claims: 'Payments to confirm', amount: 'Amount', confirm_receipt: 'Received ✓', waiting_rep_confirm: 'waiting for rep to confirm', tell_by_voice: 'Say or type what is missing',
+  status_disputed: 'Not confirmed', status_cancelled: 'Cancelled', status_owner: 'Waiting for owner', status_confirmed: 'Confirmed', status_verified: 'Shopkeeper checked — give final OK', final_ok: 'Final OK', change_list: 'Change list', shop_changes: 'Shopkeeper changes', not_available: 'not available', collect: 'Collect', paid_q: 'I paid', got_money: 'Money received', payment_claims: 'Payments to confirm', amount: 'Amount', confirm_receipt: 'Received ✓', waiting_rep_confirm: 'waiting for rep to confirm', tell_by_voice: 'Say or type what is missing',
   next_visit: 'Next visit', receipt: 'Receipt', from_rep: 'From your rep', items: 'items', search: 'Search',
 } as const;
 
@@ -57,6 +59,8 @@ const HINDI: Dict = {
   not_on_munshi: 'दुकान मुंशी पर नहीं? नंबर से बुलाएँ', invite: 'बुलाएँ', km_away: 'कि.मी. दूर', no_shops_here: 'यहाँ कोई दुकान नहीं मिली।',
   my_shop: 'मेरी दुकान', pin_shop: 'दुकान की जगह', pin_hint: 'मैप पर अपनी दुकान की जगह दबाएँ, या अपनी लोकेशन लें।', use_gps: 'मेरी लोकेशन लें', pin_saved: 'जगह सेव हो गई',
   order_list: 'ऑर्डर लिस्ट', add: 'जोड़ें', pick_item: 'सामान चुनें', send_list: 'दुकानदार को भेजें', list_empty: 'बोलिए या सामान चुनिए। बोलते-बोलते यहाँ लिस्ट बनेगी।',
+  you_here: 'आप', your_loc: 'आपकी लोकेशन', tap_map_me: 'मैप पर जहाँ आप हैं वहाँ टैप करें (या 📍 खींचें)', set_by_hand: 'हाथ से रखी', no_loc: 'लोकेशन नहीं मिली। रिफ्रेश दबाएँ या मैप पर रखें।', done: 'हो गया', refresh: 'रिफ्रेश', fix_on_map: 'मैप पर ठीक करें',
+  mic_idled: '2 मिनट चुप रहने पर माइक बंद हुआ। बोलने के लिए टैप करें।',
   pick_shop: 'दुकान चुनें', cant_supply: 'नहीं दे सकते', comment: 'नोट', write_comment: 'रेप के लिए नोट लिखें…', voice_msg: 'आवाज़ संदेश', send: 'भेजें',
   being_prepared: 'आपका रेप ऑर्डर लिख रहा है…', link_requests: 'जुड़ने की रिक्वेस्ट', wants_link: 'आपकी दुकान से जुड़ना चाहते हैं',
   untick_hint: 'जो नहीं दे सकते उसका टिक हटाएँ। रेप को तुरंत दिखेगा।', people: 'लोग', demo_shops: 'मेरे आसपास डेमो दुकानें रखें', sent_to_shop: 'दुकानदार को भेजा',
@@ -81,7 +85,7 @@ const HINDI: Dict = {
   hero: 'बोलो, और हिसाब हो गया।', hint: 'माइक दबाइए और वैसे ही बोलिए जैसे दुकान पर बोलते हैं:', tap: 'मुंशी से बात करने के लिए दबाएँ',
   connecting: 'जुड़ रहा है…', listening: 'सुन रहा हूँ… बंद करने के लिए दबाएँ', speaking: 'मुंशी बोल रहा है — कभी भी टोकें', type: 'या लिखिए…', photo: 'डायरी की फ़ोटो',
   sync_live: 'लाइव सिंक', sync_local: 'सिर्फ़ इस फ़ोन पर', status_awaiting: 'दुकानदार का इंतज़ार', status_saved: 'सेव हो गया', status_draft: 'लिस्ट बन रही है',
-  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'एडमिन का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया', status_verified: 'दुकानदार ने जाँचा — फ़ाइनल OK दें', final_ok: 'फ़ाइनल OK', change_list: 'लिस्ट बदलें', shop_changes: 'दुकानदार के बदलाव', not_available: 'उपलब्ध नहीं', collect: 'पैसा लें', paid_q: 'मैंने पैसा दिया', got_money: 'पैसा मिल गया', payment_claims: 'पैसे की पुष्टि करें', amount: 'रकम', confirm_receipt: 'मिल गया ✓', waiting_rep_confirm: 'रेप की पुष्टि बाकी', tell_by_voice: 'बोलिए या लिखिए क्या नहीं है',
+  status_disputed: 'कन्फ़र्म नहीं हुआ', status_cancelled: 'रद्द', status_owner: 'मालिक का इंतज़ार', status_confirmed: 'कन्फ़र्म हो गया', status_verified: 'दुकानदार ने जाँचा — फ़ाइनल OK दें', final_ok: 'फ़ाइनल OK', change_list: 'लिस्ट बदलें', shop_changes: 'दुकानदार के बदलाव', not_available: 'उपलब्ध नहीं', collect: 'पैसा लें', paid_q: 'मैंने पैसा दिया', got_money: 'पैसा मिल गया', payment_claims: 'पैसे की पुष्टि करें', amount: 'रकम', confirm_receipt: 'मिल गया ✓', waiting_rep_confirm: 'रेप की पुष्टि बाकी', tell_by_voice: 'बोलिए या लिखिए क्या नहीं है',
   next_visit: 'अगली विज़िट', receipt: 'रसीद', from_rep: 'आपके रेप से', items: 'आइटम', search: 'खोजें',
 };
 

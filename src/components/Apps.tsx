@@ -20,7 +20,7 @@ export function RepApp() {
   // Ask for the phone's location once (for nearby shops and link requests). Not tracked continuously.
   useEffect(() => {
     const g = store.get().myGps;
-    if (g && Date.now() - g.at < 30 * 60_000) return;
+    if (g?.manual && Date.now() - g.at < 3 * 3600_000) return; // the rep set it by hand recently
     myLocation().then((p) => store.set((s) => { s.myGps = { ...p, at: Date.now() }; })).catch(() => {});
   }, []);
   return (

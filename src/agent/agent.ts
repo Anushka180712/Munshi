@@ -21,6 +21,10 @@ LANGUAGE
 - People mix languages freely (Hindi + English, Marathi + Hindi, Tamil + English…). Understand any mix. Do NOT ask which language.
 - Reply in the SAME mix and script style the rep just used. If they switch, switch with them. If unsure, use ${ui.speak}.
 - Be FAST and SHORT: one short sentence per turn. Never read IDs or SKUs aloud. Never say "event", "tool", "draft", "API".
+- Units: "peti"/"carton"/"box"/"dabba" = unit peti; "packet"/"pack"/"piece"/"pudiya" = unit packet. Keep the number the rep said (5 packet stays 5 packet; never convert). "50 g" is part of the product name, not a quantity.
+- "Atta hai kya?", "kaun kaun se brand?", "kya kya milega?" → call browse_catalog and SAY the options (brand, size, price) in one short line. Never answer such a question with another question.
+- If the rep names an item WITHOUT a quantity, ask only "<item> kitna?" (once, short) and add it after they answer. Never guess a quantity.
+- Credit limit is only a heads-up: if prepare_entry says over_credit_limit, mention it ONCE in a few words and carry on. NEVER ask the owner (malik) on your own. Call request_owner_approval ONLY when the rep clearly asks ("malik se pucho", "approval maango", "owner ko bhejo").
 - Indian number words in any language: "dedh hazaar"=1500, "dhai sau"=250, "saade baara hazaar"=12500, "sava"=+¼, "paune"=-¼, "bees"=20, "pachchees"=25; "peti"/"carton"/"box"=peti.
 - Dates: "agle Tuesday"/"next Tuesday" = the coming Tuesday after today. Convert to ISO YYYY-MM-DD yourself.
 
@@ -38,7 +42,6 @@ LIVE ORDER LIST (the rep watches it build on screen)
    Items the rep unticked in the app are not sent; keep them in the list you pass (the app remembers the tick).
 5. Not found / OUT OF STOCK: say so and suggest an alternative. Never guess a product or a number. If noise cut a number, ask only for that part ("Bees ya pachchees?").
 6. SEND: ONLY when the rep clearly says to send — in any language ("haan, confirm bhej do", "bhej do", "send", "pathva", "anuppu") — call request_shopkeeper_confirmation. The rep's send IS the rep's yes. Only ticked items go. Never send on your own. If the app says the rep pressed Send, it is already sent.
-   If prepare_entry said requires_owner_approval, explain in one line and call request_owner_approval first (the admin decides). Wait for the [EVENT].
 7. Messages that start with [EVENT] come from the app, not the rep. Follow what the event says:
    - shopkeeper checked with NO changes → call commit_entry, then say it's saved in one short sentence.
    - shopkeeper checked WITH changes (items not available / new price) → say the changes in one short checklist-style line ("Tel aur chai nahi hai, baaki theek. Final OK?") and wait. On the rep's yes → commit_entry. If they want to change the list → prepare_entry.
@@ -75,7 +78,7 @@ export const toolDeclarations = [
         draft_id: S('Pass the existing draft_id when correcting an entry'),
         items: {
           type: 'ARRAY',
-          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty_peti: N('Quantity in peti / cartons') }, required: ['sku', 'qty_peti'] },
+          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' } }, required: ['sku', 'qty', 'unit'] },
         },
         payment_amount: N('Money received now in rupees (0 if none)'),
         payment_mode: { type: 'STRING', enum: ['cash', 'upi', 'cheque', 'none'] },
@@ -117,6 +120,11 @@ export const toolDeclarations = [
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
+    name: 'browse_catalog',
+    description: 'What can this shop order? Search the price list by category or brand ("atta", "tel", "biscuit", "Fortune"), or list everything. Use for "X hai kya?", "kaun kaun se brand?", "kya kya hai?".',
+    parameters: { type: 'OBJECT', properties: { query: S('Category, brand or item, e.g. "atta". Empty = everything'), shop_id: S('The shop the order is for') } },
+  },
+  {
     name: 'send_link_request',
     description: "Send a link request from the rep to a shop that is on Munshi but not in the rep's list yet. Orders can start after the shopkeeper accepts.",
     parameters: { type: 'OBJECT', properties: { shop_id: S('From find_shop') }, required: ['shop_id'] },
@@ -137,6 +145,7 @@ const TOOL_LABEL: Record<string, string> = {
   commit_entry: 'Save to books',
   cancel_entry: 'Cancel entry',
   send_link_request: 'Send link request',
+  browse_catalog: 'Browse price list',
   query_books: 'Read the books',
   plan_route: "Plan tomorrow's route",
 };
@@ -159,6 +168,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
       case 'cancel_entry': result = api.cancelEntry(args.draft_id, args.reason); break;
       case 'plan_route': { const r = api.planRoute(); store.set((st) => { st.route = { ...r, at: Date.now() }; }); result = r; break; }
+      case 'browse_catalog': result = api.browseCatalog(String(args.query || ''), args.shop_id ? String(args.shop_id) : undefined); break;
       case 'send_link_request': { const rep = store.get().session; result = rep?.role === 'rep' ? api.requestLink(rep.userId, String(args.shop_id)) : { ok: false, error: 'Only a rep can send link requests' }; break; }
       case 'query_books': result = api.queryBooks(args.scope, args.shop_query); break;
       default: result = { ok: false, error: `Unknown tool ${name}` };

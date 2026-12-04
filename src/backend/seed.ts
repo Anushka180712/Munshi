@@ -38,6 +38,7 @@ export type Product = {
   packsPerPeti: number;
   ratePerPeti: number;
   stockPeti: number;
+  category?: string;
 };
 
 export const SHOPS: Shop[] = [
@@ -56,14 +57,24 @@ export const SHOPS: Shop[] = [
 ];
 
 export const PRODUCTS: Product[] = [
-  { sku: 'BIS-PG50', name: 'Parle-G 50g', brand: 'Parle', aliases: ['parle g', 'parle-g', 'parleg', 'glucose biscuit', 'parle ji'], packsPerPeti: 144, ratePerPeti: 576, stockPeti: 140 },
-  { sku: 'BIS-HS100', name: 'Hide & Seek 100g', brand: 'Parle', aliases: ['hide and seek', 'hide n seek', 'hide seek'], packsPerPeti: 48, ratePerPeti: 1080, stockPeti: 6 },
-  { sku: 'BIS-MON75', name: 'Monaco 75g', brand: 'Parle', aliases: ['monaco', 'monako'], packsPerPeti: 60, ratePerPeti: 960, stockPeti: 0 },
-  { sku: 'BIS-KJ60', name: 'Krackjack 60g', brand: 'Parle', aliases: ['krackjack', 'crackjack', 'krack jack'], packsPerPeti: 96, ratePerPeti: 720, stockPeti: 40 },
-  { sku: 'BIS-BB120', name: 'Britannia Bourbon 120g', brand: 'Britannia', aliases: ['bourbon', 'borbon'], packsPerPeti: 40, ratePerPeti: 1150, stockPeti: 22 },
-  { sku: 'BIS-GD100', name: 'Britannia Good Day 100g', brand: 'Britannia', aliases: ['good day', 'goodday'], packsPerPeti: 48, ratePerPeti: 1200, stockPeti: 50 },
-  { sku: 'NMK-AB200', name: 'Haldiram Aloo Bhujia 200g', brand: "Haldiram's", aliases: ['aloo bhujia', 'bhujia', 'haldiram bhujia'], packsPerPeti: 40, ratePerPeti: 1850, stockPeti: 25 },
-  { sku: 'NMK-MD150', name: 'Haldiram Moong Dal 150g', brand: "Haldiram's", aliases: ['moong dal', 'mung dal', 'haldiram moong'], packsPerPeti: 50, ratePerPeti: 1500, stockPeti: 30 },
+  { sku: 'BIS-PG50', category: 'biscuits', name: 'Parle-G 50g', brand: 'Parle', aliases: ['parle g', 'parle-g', 'parleg', 'glucose biscuit', 'parle ji'], packsPerPeti: 144, ratePerPeti: 576, stockPeti: 140 },
+  { sku: 'BIS-HS100', category: 'biscuits', name: 'Hide & Seek 100g', brand: 'Parle', aliases: ['hide and seek', 'hide n seek', 'hide seek'], packsPerPeti: 48, ratePerPeti: 1080, stockPeti: 6 },
+  { sku: 'BIS-MON75', category: 'biscuits', name: 'Monaco 75g', brand: 'Parle', aliases: ['monaco', 'monako'], packsPerPeti: 60, ratePerPeti: 960, stockPeti: 0 },
+  { sku: 'BIS-KJ60', category: 'biscuits', name: 'Krackjack 60g', brand: 'Parle', aliases: ['krackjack', 'crackjack', 'krack jack'], packsPerPeti: 96, ratePerPeti: 720, stockPeti: 40 },
+  { sku: 'BIS-BB120', category: 'biscuits', name: 'Britannia Bourbon 120g', brand: 'Britannia', aliases: ['bourbon', 'borbon'], packsPerPeti: 40, ratePerPeti: 1150, stockPeti: 22 },
+  { sku: 'BIS-GD100', category: 'biscuits', name: 'Britannia Good Day 100g', brand: 'Britannia', aliases: ['good day', 'goodday'], packsPerPeti: 48, ratePerPeti: 1200, stockPeti: 50 },
+  { sku: 'NMK-AB200', category: 'namkeen', name: 'Haldiram Aloo Bhujia 200g', brand: "Haldiram's", aliases: ['aloo bhujia', 'bhujia', 'haldiram bhujia'], packsPerPeti: 40, ratePerPeti: 1850, stockPeti: 25 },
+  { sku: 'NMK-MD150', category: 'namkeen', name: 'Haldiram Moong Dal 150g', brand: "Haldiram's", aliases: ['moong dal', 'mung dal', 'haldiram moong'], packsPerPeti: 50, ratePerPeti: 1500, stockPeti: 30 },
+  { sku: 'ATA-ASH10', category: 'atta', name: 'Aashirvaad Atta 10kg', brand: 'Aashirvaad', aliases: ['aashirvaad atta', 'ashirwad atta', 'aashirwad', 'atta', 'aata', 'gehun ka atta'], packsPerPeti: 1, ratePerPeti: 520, stockPeti: 60 },
+  { sku: 'ATA-ASH5', category: 'atta', name: 'Aashirvaad Atta 5kg', brand: 'Aashirvaad', aliases: ['aashirvaad 5 kilo', 'ashirwad 5kg', 'atta 5 kilo'], packsPerPeti: 1, ratePerPeti: 275, stockPeti: 80 },
+  { sku: 'ATA-PIL10', category: 'atta', name: 'Pillsbury Chakki Atta 10kg', brand: 'Pillsbury', aliases: ['pillsbury atta', 'pilsbury', 'chakki atta'], packsPerPeti: 1, ratePerPeti: 495, stockPeti: 35 },
+  { sku: 'ATA-FOR10', category: 'atta', name: 'Fortune Chakki Fresh Atta 10kg', brand: 'Fortune', aliases: ['fortune atta', 'fortune chakki'], packsPerPeti: 1, ratePerPeti: 470, stockPeti: 40 },
+  { sku: 'OIL-FOR1', category: 'oil', name: 'Fortune Soyabean Oil 1L', brand: 'Fortune', aliases: ['fortune oil', 'soyabean tel', 'tel', 'oil'], packsPerPeti: 10, ratePerPeti: 1380, stockPeti: 30 },
+  { sku: 'OIL-SAF1', category: 'oil', name: 'Saffola Gold Oil 1L', brand: 'Saffola', aliases: ['saffola', 'saffola tel'], packsPerPeti: 10, ratePerPeti: 1850, stockPeti: 18 },
+  { sku: 'SUG-MAD1', category: 'sugar', name: 'Madhur Sugar 1kg', brand: 'Madhur', aliases: ['cheeni', 'shakkar', 'sugar', 'madhur'], packsPerPeti: 20, ratePerPeti: 960, stockPeti: 25 },
+  { sku: 'TEA-TAJ250', category: 'tea', name: 'Taj Mahal Tea 250g', brand: 'Brooke Bond', aliases: ['taj mahal chai', 'taj chai', 'chai patti', 'tea'], packsPerPeti: 24, ratePerPeti: 3400, stockPeti: 12 },
+  { sku: 'TEA-RL250', category: 'tea', name: 'Red Label Tea 250g', brand: 'Brooke Bond', aliases: ['red label', 'red label chai'], packsPerPeti: 24, ratePerPeti: 2900, stockPeti: 15 },
+  { sku: 'SLT-TAT1', category: 'salt', name: 'Tata Salt 1kg', brand: 'Tata', aliases: ['tata namak', 'namak', 'salt'], packsPerPeti: 25, ratePerPeti: 600, stockPeti: 40 },
 ];
 
 export const USERS: User[] = [

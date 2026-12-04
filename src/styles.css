@@ -687,3 +687,7 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .paid-box { display: flex; flex-direction: column; gap: 8px; }
 .pay-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
 .collect-link { align-self: flex-start; font-weight: 700; }
+.ol-qty small.unit { font-size: 10px; color: var(--inkSoft); margin-left: -2px; }
+
+.loc-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85em; color: var(--muted, #666); }
+.loc-bar .warn { color: #b25b00; }

@@ -4,7 +4,7 @@ const near = (a?: { lat: number; lng: number }, b?: { lat: number; lng: number }
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-export type Pin = { id: string; lat: number; lng: number; label: string; kind: 'linked' | 'pending' | 'other' | 'me' | 'pin' };
+export type Pin = { id: string; lat: number; lng: number; label: string; kind: 'linked' | 'pending' | 'other' | 'me' | 'pin'; acc?: number };
 const COLOR: Record<Pin['kind'], string> = { linked: '#1f8a4c', pending: '#d08a00', other: '#5b6470', me: '#1d6fe0', pin: '#c0392b' };
 
 export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }: { center: { lat: number; lng: number }; zoom?: number; pins: Pin[]; onPick?: (p: { lat: number; lng: number }) => void; onPin?: (id: string) => void; height?: number }) {
@@ -51,7 +51,7 @@ export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }
         return;
       }
       if (p.kind === 'me') {
-        L.circle([p.lat, p.lng], { radius: 60, color: COLOR.me, weight: 1, fillOpacity: 0.12 }).addTo(g);
+        L.circle([p.lat, p.lng], { radius: Math.min(2000, Math.max(15, p.acc ?? 40)), color: COLOR.me, weight: 1, fillOpacity: 0.12 }).addTo(g);
       }
       const mk = L.circleMarker([p.lat, p.lng], { radius: p.kind === 'me' ? 9 : 8, color: '#fff', weight: 2, fillColor: COLOR[p.kind], fillOpacity: 1 });
       mk.bindTooltip(p.label, { direction: 'top', offset: [0, -6] });
@@ -63,11 +63,25 @@ export function MapView({ center, zoom = 13, pins, onPick, onPin, height = 220 }
   return <div ref={el} className="map" style={{ height }} role="application" aria-label="Map" />;
 }
 
-/** Browser GPS, with a short timeout. */
-export function myLocation(): Promise<{ lat: number; lng: number }> {
+/** Real phone GPS (fresh, high accuracy). Watches for a few seconds and keeps the most accurate fix. */
+export function myLocation(maxMs = 12000): Promise<{ lat: number; lng: number; acc: number }> {
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(new Error('No GPS on this device'));
-    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), (e) => rej(new Error(e.message || 'Location not allowed')), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    let best: { lat: number; lng: number; acc: number } | null = null;
+    const done = () => {
+      navigator.geolocation.clearWatch(id); clearTimeout(tm);
+      best ? res(best) : rej(new Error('Location nahi mili. Phone ka GPS on karein, ya map pe tap karke apni jagah rakhein.'));
+    };
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const f = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) };
+        if (!best || f.acc < best.acc) best = f;
+        if (f.acc <= 25) done(); // good enough
+      },
+      (e) => { if (e.code === e.PERMISSION_DENIED) { navigator.geolocation.clearWatch(id); clearTimeout(tm); rej(new Error('Location permission chahiye — browser mein allow karein.')); } },
+      { enableHighAccuracy: true, timeout: maxMs, maximumAge: 0 },
+    );
+    const tm = setTimeout(done, maxMs);
   });
 }
 

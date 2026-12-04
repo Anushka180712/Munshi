@@ -247,7 +247,7 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
           <div className={`line tickable ${i.unavailable ? 'struck' : ''}`} key={i.sku}>
             <input type="checkbox" className="tick" checked={!i.unavailable} onChange={(e) => setItemAvailable(d.id, i.sku, e.target.checked)} aria-label={i.name} />
             <span className="q">{i.qty}</span>
-            <span className="n">peti {i.name}</span>
+            <span className="n">{i.unit} {i.name}</span>
             {editing ? (
               <input className="rate-in" type="number" inputMode="numeric" aria-label={`${t('rate')} ${i.name}`} value={edits[i.sku] ?? d.items.find((x) => x.sku === i.sku)!.rate} onChange={(e) => setEdits({ ...edits, [i.sku]: +e.target.value })} />
             ) : (

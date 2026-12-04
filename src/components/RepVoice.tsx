@@ -31,6 +31,7 @@ export function RepVoice() {
   const focus = useStore((s) => s.shops.find((x) => x.id === s.focusShopId));
   const status = useStore((s) => s.live.status);
   const speaking = useStore((s) => s.live.speaking);
+  const idled = useStore((s) => s.live.idled);
   const transcript = useStore((s) => s.transcript);
   const langKey = useStore((s) => s.settings.lang);
   const noisy = useStore((s) => s.settings.counterNoise);
@@ -178,7 +179,7 @@ export function RepVoice() {
         </button>
         <div className="orb-caption" aria-live="polite">
           {offRec && '📴 Recording offline note… tap to stop'}
-          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : t('tap'))}
+          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : idled ? t('mic_idled') : t('tap'))}
           {orbState === 'connecting' && t('connecting')}
           {!offRec && orbState === 'listening' && t('listening')}
           {orbState === 'speaking' && t('speaking')}

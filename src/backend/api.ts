@@ -49,7 +49,7 @@ export function formatDate(iso: string) {
 // ───────────────────────── find_shop ─────────────────────────
 export function findShop(query: string) {
   const s = store.get();
-  const loc = here();
+  const loc = store.get().myGps ?? here();
   const rep = currentRepId();
   const linked = (id: string) => linkOf(rep, id)?.status === 'connected';
   const ranked = s.shops
@@ -138,7 +138,7 @@ export function lookupProducts(names: string[], shopId?: string) {
 // ───────────────────────── prepare_entry ─────────────────────────
 type PrepareArgs = {
   shop_id: string;
-  items: { sku: string; qty_peti: number }[];
+  items: { sku: string; qty_peti?: number; qty?: number; unit?: 'peti' | 'packet' }[];
   payment_amount?: number;
   payment_mode?: 'cash' | 'upi' | 'cheque' | 'none';
   next_visit_date?: string;
@@ -159,16 +159,20 @@ export function prepareEntry(a: PrepareArgs) {
   for (const it of a.items || []) {
     const p = s.products.find((x) => x.sku === it.sku);
     if (!p) { problems.push(`Unknown sku ${it.sku}`); continue; }
-    const qty = Math.round(Number(it.qty_peti));
+    // Quantity can be in peti (cartons) or loose packets ("paanch packet").
+    const unit: 'peti' | 'packet' = it.unit === 'packet' ? 'packet' : 'peti';
+    const qty = Math.round(Number(it.qty ?? it.qty_peti));
     if (!(qty > 0)) { problems.push(`Quantity for ${p.name} is not clear`); continue; }
     if (p.stockPeti === 0) { problems.push(`${p.name} is out of stock`); continue; }
     if (!shopSells(shop, p.sku)) { problems.push(`${shop.name} does not take ${p.name}`); continue; }
-    if (qty > p.stockPeti) problems.push(`Only ${p.stockPeti} peti of ${p.name} in stock (asked ${qty})`);
-    const q = Math.min(qty, p.stockPeti);
+    const stock = unit === 'peti' ? p.stockPeti : p.stockPeti * p.packsPerPeti;
+    if (qty > stock) problems.push(`Only ${stock} ${unit} of ${p.name} in stock (asked ${qty})`);
+    const q = Math.min(qty, stock);
     // Shopkeeper's own price list wins (their agreed rate and discount for this item).
     const c = shop.catalog?.find((x) => x.sku === p.sku);
-    const rate = Math.round((c?.rate ?? p.ratePerPeti) * (1 - (c?.discountPct ?? 0) / 100));
-    items.push({ sku: p.sku, name: p.name, qty: q, unit: 'peti', rate, amount: q * rate, packs: q * p.packsPerPeti });
+    const petiRate = (c?.rate ?? p.ratePerPeti) * (1 - (c?.discountPct ?? 0) / 100);
+    const rate = unit === 'peti' ? Math.round(petiRate) : Math.round((petiRate / p.packsPerPeti) * 100) / 100;
+    items.push({ sku: p.sku, name: p.name, qty: q, unit, rate, amount: Math.round(q * rate), packs: unit === 'peti' ? q * p.packsPerPeti : q });
   }
   const prevDraft = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id) : undefined;
   // Keep the shopkeeper's ticks (items they cannot supply) when the rep edits the list.
@@ -216,11 +220,12 @@ export function prepareEntry(a: PrepareArgs) {
     changes,
     repId: prev?.repId ?? rep,
     messages: prev?.messages ?? [],
-    status: prev && prev.status === 'awaiting_shopkeeper' ? 'awaiting_shopkeeper' : 'draft', // after shopkeeper changes, editing starts a new round
+    status: prev && (prev.status === 'awaiting_shopkeeper' || prev.status === 'owner_approval') ? prev.status : 'draft', // after shopkeeper changes, editing starts a new round
     wa: prev?.status === 'awaiting_shopkeeper' ? prev.wa : undefined,
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
-    ownerApproval: overLimit ? { reason: `New balance ${inr(newBalance)} exceeds credit limit ${inr(shop.creditLimit)}`, status: 'pending' } : undefined,
+    // Owner approval only when the rep asks for it (request_owner_approval). Going over the limit is just a warning.
+    ownerApproval: prev?.ownerApproval,
   };
   store.set((st) => {
     const i = st.drafts.findIndex((d) => d.id === id);
@@ -230,7 +235,7 @@ export function prepareEntry(a: PrepareArgs) {
 
   const readback =
     `${shop.name}: ` +
-    (items.length ? items.map((x) => `${x.qty} peti ${x.name}`).join(', ') + ` = ${inr(orderTotal)}` : 'no items') +
+    (items.length ? items.map((x) => `${x.qty} ${x.unit} ${x.name}`).join(', ') + ` = ${inr(orderTotal)}` : 'no items') +
     (pay ? `; ${inr(pay)} ${mode} received` : '; no payment') +
     `; balance ${inr(shop.balance)} → ${inr(newBalance)}` +
     (nextVisit ? `; next visit ${nextVisit.label}` : '');
@@ -244,10 +249,10 @@ export function prepareEntry(a: PrepareArgs) {
     new_balance: newBalance,
     problems,
     changes,
-    requires_owner_approval: overLimit,
-    next_step: overLimit
-      ? 'Credit limit exceeded. Tell the rep, then call request_owner_approval. Do NOT send to the shopkeeper until approved.'
-      : 'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation only when the rep says to send (bhej do / confirm / send) or presses Send.',
+    over_credit_limit: overLimit,
+    next_step: (overLimit && !(prev && prev.newBalance > shop.creditLimit)
+      ? `Heads-up only: new balance ${inr(newBalance)} is above this shop's limit ${inr(shop.creditLimit)}. Mention it ONCE in a few words. Do NOT ask the owner unless the rep asks. ` : '') +
+       'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation only when the rep says to send (bhej do / confirm / send) or presses Send.',
   };
 }
 
@@ -258,7 +263,8 @@ export function requestOwnerApproval(draftId: string, reason: string) {
   store.set((s) => {
     const x = s.drafts.find((y) => y.id === draftId)!;
     x.status = 'owner_approval';
-    x.ownerApproval = { reason: reason || x.ownerApproval?.reason || 'Rep requested approval', status: 'pending' };
+    const sh = s.shops.find((y) => y.id === x.shopId);
+    x.ownerApproval = { reason: reason || (sh && x.newBalance > sh.creditLimit ? `New balance ${inr(x.newBalance)} exceeds credit limit ${inr(sh.creditLimit)}` : 'Rep asked the owner'), status: 'pending' };
   });
   log('approval', 'Owner approval requested', { detail: reason });
   return { ok: true, status: 'pending', message: 'Owner has been notified on the dashboard. Tell the rep we are waiting for the owner. You will get an [EVENT] when the owner decides.' };
@@ -280,7 +286,7 @@ export function requestShopkeeperConfirmation(draftId: string) {
   const s = store.get();
   const d = s.drafts.find((x) => x.id === draftId);
   if (!d) return { ok: false, error: 'Unknown draft' };
-  if (d.ownerApproval && d.ownerApproval.status !== 'approved') {
+  if (d.status === 'owner_approval' && d.ownerApproval?.status === 'pending') {
     log('guard', 'Blocked: owner approval pending', { ok: false, detail: d.id });
     return { ok: false, blocked: true, error: 'Owner approval is still pending. Wait for it.' };
   }
@@ -417,7 +423,7 @@ export async function commitEntry(draftId: string) {
         st.orders.push({ id: ref + '-O', draftId: d.id, shopId: d.shopId, items: supplied, total: d.orderTotal, at: Date.now() });
         bal += d.orderTotal;
         st.ledger.push({ id: ref + '-S', shopId: d.shopId, at: Date.now(), type: 'sale', amount: d.orderTotal, balanceAfter: bal, ref });
-        supplied.forEach((i) => { const p = st.products.find((x) => x.sku === i.sku); if (p) p.stockPeti -= i.qty; });
+        supplied.forEach((i) => { const p = st.products.find((x) => x.sku === i.sku); if (p) p.stockPeti = Math.round((p.stockPeti - (i.unit === 'packet' ? i.qty / p.packsPerPeti : i.qty)) * 100) / 100; });
       })
     );
   if (d.payment.amount)
@@ -440,7 +446,7 @@ export async function commitEntry(draftId: string) {
         id: receiptId,
         shopId: d.shopId,
         at: Date.now(),
-        text: `${supplied.map((i) => `${i.qty} peti ${i.name}`).join(', ')}${d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode} received` : ''} · Balance ${inr(d.newBalance)}${d.nextVisit ? ` · Next visit ${d.nextVisit.label}` : ''}`,
+        text: `${supplied.map((i) => `${i.qty} ${i.unit} ${i.name}`).join(', ')}${d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode} received` : ''} · Balance ${inr(d.newBalance)}${d.nextVisit ? ` · Next visit ${d.nextVisit.label}` : ''}`,
       });
     })
   );
@@ -623,7 +629,7 @@ export function requestLink(repId: string, shopId: string, by: 'rep' | 'shop' = 
   // If the other side already asked, this request completes the handshake.
   const status: Link['status'] = cur?.status === 'pending' && cur.requestedBy !== by ? 'connected' : 'pending';
   const g = s.myGps;
-  const from = by === 'rep' ? (g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng, label: 'approx.' }) : cur?.from;
+  const from = by === 'rep' ? (g ? { lat: g.lat, lng: g.lng } : undefined) : cur?.from;
   const link: Link = { id: `${repId}~${shopId}`, repId, shopId, status, requestedBy: status === 'connected' ? cur!.requestedBy : by, at: Date.now(), from };
   store.set((st) => {
     const i = st.links.findIndex((l) => l.id === link.id);
@@ -805,4 +811,21 @@ export function receivePayment(shopId: string, amount: number, mode: 'cash' | 'u
   writePayment(shopId, Math.round(amount), mode, id);
   log('backend', `Payment received ${inr(amount)} ${mode}`, { ok: true, detail: store.get().shops.find((x) => x.id === shopId)?.name });
   return { ok: true };
+}
+
+/** "Atta hai kya?" / "kaun kaun se brand?" → what this shop can get, with price and stock. */
+export function browseCatalog(query = '', shopId?: string) {
+  const s = store.get();
+  const shop = s.shops.find((x) => x.id === (shopId || s.focusShopId));
+  const q = query.toLowerCase().trim();
+  const hits = s.products
+    .filter((p) => !shop || shopSells(shop, p.sku))
+    .filter((p) => !q || [p.name, p.brand, p.category || '', ...p.aliases].join(' ').toLowerCase().includes(q) || bestSim(q, [p.name, p.category || '', ...p.aliases]) > 0.45);
+  const price = (p: (typeof hits)[number]) => { const c = shop?.catalog?.find((x) => x.sku === p.sku); return c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti; };
+  return {
+    shop: shop?.name,
+    count: hits.length,
+    items: hits.slice(0, 12).map((p) => ({ sku: p.sku, name: p.name, brand: p.brand, category: p.category, price: price(p), per: p.packsPerPeti > 1 ? `peti of ${p.packsPerPeti}` : 'bag/piece', in_stock: p.stockPeti > 0 })),
+    say: hits.length ? 'Say the options in one short line WITH price for each (e.g. "Aashirvaad 10 kilo 520, Pillsbury 10 kilo 495"), then ask which one and how many.' : 'Nothing like this in the price list. Say so in one line.',
+  };
 }

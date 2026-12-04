@@ -1,7 +1,7 @@
 // The rep's live order list: fills in while the rep talks, editable by hand, Send when done.
 import { useEffect, useRef, useState } from 'react';
 import { useStore, store, inr, type Draft } from '../backend/store';
-import { shopSells } from '../backend/api';
+import { shopSells, cancelEntry } from '../backend/api';
 import { activeList, addToList, setQty, sendList, tick, finalOk, changeList } from '../backend/orderList';
 import { live } from '../lib/live';
 import { useT } from '../strings';
@@ -47,6 +47,7 @@ export function OrderList() {
   useEffect(() => { if (!err) return; const tm = setTimeout(() => setErr(''), 3500); return () => clearTimeout(tm); }, [err]);
   const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
   const sent = d && d.status !== 'draft';
+  const editable = !d || d.status === 'draft' || d.status === 'owner_approval'; // the list stays editable while the owner looks
 
   const chooseShop = (id: string) => {
     store.set((x) => { x.focusShopId = id || undefined; x.activeDraftId = undefined; });
@@ -83,12 +84,12 @@ export function OrderList() {
               {d.items.map((i) => (
                 <li key={i.sku} className={i.unavailable ? 'struck' : i.off ? 'off' : ''}>
                   <label className="ol-tick">
-                    <input type="checkbox" checked={!i.unavailable && !i.off} disabled={!!i.unavailable || d.status !== 'draft'} onChange={(e) => tick(i.sku, e.target.checked)} aria-label={`${i.name}`} />
+                    <input type="checkbox" checked={!i.unavailable && !i.off} disabled={!!i.unavailable || !editable} onChange={(e) => tick(i.sku, e.target.checked)} aria-label={`${i.name}`} />
                     <span className="ol-name">{i.name}{i.unavailable && <em className="cant"> · {t('not_available')}</em>}</span>
                   </label>
                   <span className="ol-qty">
                     <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable || !!i.off || i.qty <= 1}>−</button>
-                    <b>{i.qty}</b>
+                    <b>{i.qty}</b><small className="unit">{i.unit === 'packet' ? 'pkt' : 'peti'}</small>
                     <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable || !!i.off}>+</button>
                   </span>
                   <span className="ol-amt">{inr(i.amount)}</span>
@@ -112,7 +113,7 @@ export function OrderList() {
               </div>
             </div>
           )}
-          {(!d || d.status === 'draft' || d.status === 'awaiting_shopkeeper') && (
+          {(editable || d?.status === 'awaiting_shopkeeper') && (
             <div className="ol-add">
               <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('pick_item')}>
                 <option value="">+ {t('pick_item')}</option>
@@ -128,6 +129,9 @@ export function OrderList() {
           )}
           {d && d.status !== 'draft' && d.status !== 'shop_verified' && (
             <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}{d.receiptId ? ` · ${d.receiptId}` : ''}</span><HaanSteps d={d} /></div>
+          )}
+          {d && ['owner_approval', 'disputed'].includes(d.status) && (
+            <button className="link small" onClick={() => { cancelEntry(d.id, 'rep cancelled'); store.set((x) => { x.activeDraftId = undefined; }); }}>✕ Cancel this list</button>
           )}
           {d && ['committed', 'cancelled'].includes(d.status) && (
             <button className="btn-a" onClick={() => store.set((x) => { x.activeDraftId = undefined; })}>+ New list</button>

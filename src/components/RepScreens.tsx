@@ -119,7 +119,10 @@ function FindShops() {
   const [mode, setMode] = useState<'area' | 'name' | 'item'>('area');
   const [q, setQ] = useState('');
   const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => { const g = store.get().myGps; return g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng }; });
-  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
+  const gpsSaved = useStore((s) => s.myGps);
+  const me = gpsSaved ?? null;
+  const [fixing, setFixing] = useState(false); // rep is placing their own location by tapping the map
+  const saveMe = (p: { lat: number; lng: number; acc?: number }, manual = false) => store.set((s) => { s.myGps = { lat: p.lat, lng: p.lng, acc: manual ? undefined : p.acc, manual, at: Date.now() }; });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [sel, setSel] = useState<string | null>(null);
@@ -161,15 +164,15 @@ function FindShops() {
   };
   const nearMe = async () => {
     setBusy(true); setMsg('');
-    try { const p = await myLocation(); setMe(p); setCenter(p); setMode('area'); setQ(''); }
+    try { const p = await myLocation(); saveMe(p); setCenter({ lat: p.lat, lng: p.lng }); setMode('area'); setQ(''); }
     catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
   const nearby = shops.filter((s) => distanceM(center, s.gps) < 5000).length;
   const pins: Pin[] = [
     ...results.map(({ sh, st }) => ({ id: sh.id, lat: sh.gps.lat, lng: sh.gps.lng, label: sh.name, kind: (st === 'connected' ? 'linked' : st === 'pending' ? 'pending' : 'other') as Pin['kind'] })),
-    ...(me ? [{ id: 'me', lat: me.lat, lng: me.lng, label: 'You', kind: 'me' as const }] : []),
-    ...(mode === 'area' && center.label ? [{ id: 'area', lat: center.lat, lng: center.lng, label: center.label, kind: 'pin' as const }] : []),
+    ...(me ? [{ id: 'me', lat: me.lat, lng: me.lng, label: t('you_here'), kind: (fixing ? 'pin' : 'me') as Pin['kind'], acc: me.acc }] : []),
+    ...(mode === 'area' && center.label && !fixing ? [{ id: 'area', lat: center.lat, lng: center.lng, label: center.label, kind: 'pin' as const }] : []),
   ];
 
   return (
@@ -183,10 +186,17 @@ function FindShops() {
         {mode === 'area' && <button className="btn-a" disabled={busy}>{busy ? '…' : t('search')}</button>}
         <datalist id="munshi-products">{products.map((p) => <option key={p.sku} value={p.name} />)}</datalist>
       </form>
-      <MapView center={center} pins={pins} onPin={(id) => { setSel(id); document.getElementById('shop-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} height={210} />
+      <MapView center={center} pins={pins} onPick={fixing ? (p) => saveMe(p, true) : undefined} onPin={(id) => { setSel(id); document.getElementById('shop-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} height={210} />
+      <div className="loc-bar">
+        {fixing ? <span>👆 {t('tap_map_me')}</span>
+          : me ? <span>🔵 {t('your_loc')}: {me.manual ? t('set_by_hand') : me.acc ? `±${me.acc} m` : ''}</span>
+          : <span className="warn">⚠️ {t('no_loc')}</span>}
+        {fixing ? <button className="link" onClick={() => setFixing(false)}>✓ {t('done')}</button>
+          : <><button className="link" onClick={nearMe} disabled={busy}>{busy ? '…' : t('refresh')}</button> · <button className="link" onClick={() => setFixing(true)}>{t('fix_on_map')}</button></>}
+      </div>
       <div className="map-legend"><i className="lg linked" /> {t('linked')} <i className="lg pending" /> {t('request_sent')} <i className="lg other" /> Munshi</div>
       {msg && <div className="note">{msg}</div>}
-      {nearby < 3 && me && (
+      {nearby < 3 && me && !fixing && (
         <button className="btn-a" onClick={() => { seedDemoShopsAround(center); setMsg('✓ Demo shops placed around you'); }}>🧪 {t('demo_shops')}</button>
       )}
       {!results.length && <div className="empty-card">{t('no_shops_here')}</div>}

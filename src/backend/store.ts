@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { SHOPS, PRODUCTS, USERS, LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
-export type LineItem = { sku: string; name: string; qty: number; unit: 'peti'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
+export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean };
 export type ChatMsg = { id: string; from: 'rep' | 'shop'; text: string; at: number; voiceId?: string };
 
 export type Confirmation = {
@@ -110,13 +110,13 @@ export type State = {
   // ── this device only ──
   session?: Session;
   settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };
-  live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean };
+  live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean; idled?: boolean };
   transcript: { id: string; who: 'rep' | 'munshi' | 'system'; text: string; at: number; final?: boolean }[];
   activeDraftId?: string;
   focusShopId?: string;
   noise?: { floorDb: number; level: 'quiet' | 'normal' | 'noisy' | 'very-noisy' };
   /** This phone's last known GPS (asked once, not tracked). */
-  myGps?: { lat: number; lng: number; at: number };
+  myGps?: { lat: number; lng: number; at: number; acc?: number; manual?: boolean };
   syncStatus?: 'local' | 'connecting' | 'live' | 'error';
 };
 
@@ -165,6 +165,13 @@ function load(): State {
       const s = { ...init, ...JSON.parse(raw) } as State;
       s.settings = { ...init.settings, ...s.settings };
       s.live = { status: 'idle' }; // a live session never survives a reload
+      // New products added in an update show up in old saved data too (category filled in for search).
+      const have = new Map(s.products.map((p) => [p.sku, p]));
+      init.products.forEach((p) => { const o = have.get(p.sku); if (!o) s.products.push(p); else if (!o.category) o.category = p.category; });
+      init.shops.forEach((sh) => {
+        const o = s.shops.find((x) => x.id === sh.id);
+        if (o?.catalog && sh.catalog) sh.catalog.forEach((c) => { if (!o.catalog!.some((x) => x.sku === c.sku)) o.catalog!.push(c); });
+      });
       return s;
     }
   } catch {}

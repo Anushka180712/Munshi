@@ -36,6 +36,8 @@ export class LiveSession {
   private repLine?: Line;
   private munshiLine?: Line;
   private lastVoiceAt = 0;
+  private lastActiveAt = 0; // last time the rep spoke, typed or Munshi talked
+  static IDLE_MS = 120_000;
   private voiceActive = false;
   private awaitingFirstAudio = false;
   private textSentAt = 0;
@@ -181,7 +183,10 @@ export class LiveSession {
 
       // 3) voice activity on the rep's own voice (raw mic)
       const thr = Math.max(VOICE_RMS, floor * 2.2);
-      if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.voiceActive = true; }
+      if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.lastActiveAt = now; this.voiceActive = true; }
+      if (store.get().live.speaking) this.lastActiveAt = now;
+      // Long silence: switch the mic off to save battery and data. One tap brings it back.
+      if (this.lastActiveAt && now - this.lastActiveAt > LiveSession.IDLE_MS && store.get().live.status === 'live') { this.idleStop(); return; }
       else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
 
       if (this.micPaused || this.ws?.readyState !== 1) return;
@@ -194,6 +199,7 @@ export class LiveSession {
       this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(out), mimeType: 'audio/pcm;rate=16000' } } }));
     });
     this.retries = 0;
+    this.lastActiveAt = performance.now();
     const focus = store.get().shops.find((x) => x.id === store.get().focusShopId);
     if (resume) {
       // Same conversation continues; only remind Munshi if the server could not resume it.
@@ -284,7 +290,7 @@ export class LiveSession {
         const result = await runTool(fc.name, fc.args || {});
         responses.push({ id: fc.id, name: fc.name, response: { result } });
       }
-      this.textSentAt = performance.now();
+      this.textSentAt = performance.now(); this.lastActiveAt = this.textSentAt;
       this.ws?.readyState === 1 && this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
     }
     if (m.toolCallCancellation) log('interrupt', 'Tool call cancelled (rep interrupted)', { detail: (m.toolCallCancellation.ids || []).join(', ') });
@@ -299,7 +305,7 @@ export class LiveSession {
       if (text.startsWith('[EVENT]')) this.pushLine('system', text.replace('[EVENT] ', ''));
       else { this.finalise('rep'); const l = this.pushLine('rep', text); store.set((s) => { const x = s.transcript.find((y) => y.id === l.id); if (x) x.final = true; }); log('rep', text, { detail: 'typed' }); }
     }
-    this.textSentAt = performance.now();
+    this.textSentAt = performance.now(); this.lastActiveAt = this.textSentAt;
     this.ws.send(JSON.stringify({ realtimeInput: { text } }));
     return true;
   }
@@ -321,6 +327,12 @@ export class LiveSession {
         else store.set((s) => { s.live = { status: 'error' }; });
       });
     }, Math.min(4000, 400 * this.retries));
+  }
+
+  private idleStop() {
+    log('session', 'Mic switched off after 2 min of silence');
+    this.stop();
+    store.set((s) => { s.live = { status: 'idle', idled: true }; });
   }
 
   stop() {
