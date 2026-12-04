@@ -1,0 +1,184 @@
+// POST /api/gemini  { task: 'reply-intent' | 'summary' | 'tts', ... }
+// One endpoint for all non-realtime Gemini calls. Key stays on the server.
+const TEXT_MODELS = (process.env.TEXT_MODELS || 'gemini-3.8-flash,gemini-3.5-flash,gemini-flash-latest,gemini-2.5-flash')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+// Each TTS model has its own small free daily quota, so we fall back through several.
+// Short yes/no task: try the fast lite models first.
+const FAST_MODELS = (process.env.FAST_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest').split(',').map((s) => s.trim()).filter(Boolean).concat(TEXT_MODELS);
+const TTS_MODELS = (process.env.TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const TTS_MODEL = TTS_MODELS[0];
+const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+type Part = { text?: string; inlineData?: { mimeType: string; data: string } };
+
+async function generate(key: string, model: string, body: unknown) {
+  const r = await fetch(`${BASE}/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const j = (await r.json().catch(() => ({}))) as any;
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message || `HTTP ${r.status}`), { status: r.status });
+  return j;
+}
+
+/** Try each text model in order; skip ones that are overloaded (503/429). */
+async function generateWithFallback(key: string, body: unknown, models = TEXT_MODELS) {
+  let last: any;
+  for (const m of models) {
+    try {
+      const j = await generate(key, m, body);
+      return { j, model: m };
+    } catch (e: any) {
+      last = e;
+      // overloaded / rate-limited / slow → try the next model
+      if (e.status && ![429, 500, 503, 504, 404].includes(e.status)) break;
+    }
+  }
+  throw last;
+}
+
+const textOf = (j: any) => (j?.candidates?.[0]?.content?.parts || []).map((p: Part) => p.text || '').join('');
+
+async function tts(key: string, text: string, voice: string) {
+  let last: any;
+  for (const model of TTS_MODELS) {
+    try {
+      const j = await generate(key, model, {
+        contents: [{ parts: [{ text }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+      });
+      const p = (j?.candidates?.[0]?.content?.parts || []).find((x: Part) => x.inlineData);
+      if (!p) throw new Error('No audio returned');
+      return { audio: p.inlineData.data as string, mimeType: p.inlineData.mimeType as string, ttsModel: model };
+    } catch (e: any) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
+export async function POST(req: Request): Promise<Response> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return Response.json({ error: 'GEMINI_API_KEY is not set on the server' }, { status: 500 });
+  const t0 = performance.now();
+  const b = (await req.json().catch(() => ({}))) as any;
+  const ms = () => Math.round(performance.now() - t0);
+
+  try {
+    if (b.task === 'reply-intent') {
+      // Shopkeeper's WhatsApp voice reply → transcript + yes/no intent
+      const { j, model } = await generateWithFallback(key, {
+        contents: [
+          {
+            parts: [
+              { inlineData: { mimeType: b.mimeType || 'audio/wav', data: b.audio } },
+              {
+                text:
+                  `A shopkeeper in India was sent this order on WhatsApp to confirm:\n"${b.summary || ''}"\n` +
+                  'This audio is the shopkeeper\'s voice reply (Hindi / English / Hinglish, maybe noisy). ' +
+                  'Transcribe it exactly (Roman script) and decide if they CONFIRM (yes), REJECT (no), or it is UNCLEAR. ' +
+                  'If they reject, put what they say is wrong in "issue".',
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              transcript: { type: 'STRING' },
+              intent: { type: 'STRING', enum: ['yes', 'no', 'unclear'] },
+              confidence: { type: 'NUMBER' },
+              issue: { type: 'STRING' },
+            },
+            required: ['transcript', 'intent', 'confidence'],
+          },
+        },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
+    if (b.task === 'summary') {
+      const { j, model } = await generateWithFallback(key, {
+        contents: [
+          {
+            parts: [
+              {
+                text:
+                  `You are Munshi, the voice clerk of ${b.company}. Write the 8 PM spoken summary for the owner, ${b.owner}. ` +
+                  'Speak in warm, natural Hinglish (Roman script), max 90 words, like a trusted munshi talking. ' +
+                  'Cover: total orders and value, cash collected, which shops, anything pending/rejected/flagged, upcoming visits, and one smart suggestion (stock, credit risk). ' +
+                  'Use ONLY facts from the data below; never invent shops, amounts or plans. ' +
+                  'No markdown, no bullet points, numbers in Indian style (e.g. 12,500 rupaye).\n\nToday\'s data (JSON):\n' +
+                  JSON.stringify(b.data),
+              },
+            ],
+          },
+        ],
+      });
+      const text = textOf(j).trim();
+      const genMs = ms();
+      let audio: { audio: string; mimeType: string; ttsModel: string } | null = null;
+      let ttsError: string | undefined;
+      try {
+        audio = await tts(key, `Say this like a warm, trusted shop accountant giving the evening report: ${text}`, b.voice || 'Kore');
+      } catch (e: any) {
+        ttsError = e.message;
+      }
+      return Response.json({ text, model, ttsModel: TTS_MODEL, genMs, ms: ms(), ...(audio || {}), ttsError: ttsError ? 'Gemini voice quota used up for today' : undefined });
+    }
+
+    if (b.task === 'vision') {
+      // Photo of a handwritten diary page / bill / shelf → structured order
+      const { j, model } = await generateWithFallback(key, {
+        contents: [
+          {
+            parts: [
+              { inlineData: { mimeType: b.mimeType || 'image/jpeg', data: b.image } },
+              {
+                text:
+                  'This is a photo taken by a field sales rep in India: a handwritten order diary page, a bill, or a shop shelf. ' +
+                  'Extract the order exactly as written (Hindi/English/Hinglish, any script). Quantities are in peti (cartons) unless written otherwise. ' +
+                  'If it is a shelf photo, list products that look low/empty as suggested items with qty 0. Do not invent anything you cannot read; put doubts in "unclear".',
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              kind: { type: 'STRING', enum: ['diary', 'bill', 'shelf', 'other'] },
+              shop: { type: 'STRING' },
+              items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { product: { type: 'STRING' }, qty_peti: { type: 'NUMBER' } }, required: ['product'] } },
+              payment_amount: { type: 'NUMBER' },
+              payment_mode: { type: 'STRING' },
+              next_visit: { type: 'STRING' },
+              unclear: { type: 'STRING' },
+            },
+            required: ['kind', 'items'],
+          },
+        },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
+    if (b.task === 'tts') {
+      const a = await tts(key, String(b.text || '').slice(0, 400), b.voice || 'Kore');
+      return Response.json({ ...a, ms: ms() });
+    }
+
+    return Response.json({ error: 'unknown task' }, { status: 400 });
+  } catch (e: any) {
+    return Response.json({ error: e.message || 'Gemini call failed' }, { status: 502 });
+  }
+}

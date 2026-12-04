@@ -1,0 +1,331 @@
+import { useMemo, useState } from 'react';
+import { brand } from '../../brand.config';
+import { useStore, store, inr, log, metric, type Metric, type TimelineEvent } from '../backend/store';
+import { ownerDecide } from '../backend/api';
+import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
+import { Icon, timeS, time, STATUS_LABEL } from './ui';
+import { lazy, Suspense } from 'react';
+const VoiceLab = lazy(() => import('./VoiceLab').then((m) => ({ default: m.VoiceLab })));
+
+type Tab = 'agent' | 'latency' | 'books' | 'owner' | 'lab';
+
+export function Console() {
+  const [tab, setTab] = useState<Tab>('agent');
+  const pending = useStore((s) => s.drafts.filter((d) => d.ownerApproval?.status === 'pending' && d.status === 'owner_approval').length);
+  const tabs: { id: Tab; label: string; icon: string; badge?: number }[] = [
+    { id: 'agent', label: 'Agent actions', icon: 'bolt' },
+    { id: 'latency', label: 'Latency', icon: 'clock' },
+    { id: 'books', label: 'Books', icon: 'book' },
+    { id: 'owner', label: 'Owner', icon: 'user', badge: pending },
+    { id: 'lab', label: 'Voice lab', icon: 'flask' },
+  ];
+  return (
+    <div className="console">
+      <div className="console-tabs" role="tablist" aria-label="Dashboard sections">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            <Icon name={t.icon} size={15} /> {t.label}
+            {!!t.badge && <span className="badge">{t.badge}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="console-body">
+        {tab === 'agent' && <Timeline />}
+        {tab === 'latency' && <Latency />}
+        {tab === 'books' && <Books />}
+        {tab === 'owner' && <Owner />}
+        {tab === 'lab' && <Suspense fallback={<Empty text="Loading voice lab…" />}><VoiceLab /></Suspense>}
+      </div>
+    </div>
+  );
+}
+
+const KIND: Record<TimelineEvent['kind'], { icon: string; label: string }> = {
+  session: { icon: 'spark', label: 'SESSION' },
+  rep: { icon: 'mic', label: 'REP' },
+  munshi: { icon: 'wave', label: 'MUNSHI' },
+  tool: { icon: 'bolt', label: 'TOOL' },
+  backend: { icon: 'book', label: 'BACKEND' },
+  whatsapp: { icon: 'phone', label: 'WHATSAPP' },
+  confirm: { icon: 'shield', label: 'VERIFY' },
+  guard: { icon: 'shield', label: 'GUARD' },
+  approval: { icon: 'user', label: 'APPROVAL' },
+  interrupt: { icon: 'x', label: 'BARGE-IN' },
+  error: { icon: 'alert', label: 'EXCEPTION' },
+  summary: { icon: 'spark', label: 'SUMMARY' },
+};
+
+function Timeline() {
+  const tl = useStore((s) => s.timeline);
+  const [hideTalk, setHideTalk] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const items = useMemo(() => [...tl].reverse().filter((e) => !hideTalk || !['rep', 'munshi'].includes(e.kind)), [tl, hideTalk]);
+  const n = (k: string) => tl.filter((e) => e.kind === k).length;
+  return (
+    <div className="timeline">
+      <div className="stat-row">
+        <Stat label="Tool calls" v={n('tool')} />
+        <Stat label="Backend writes" v={n('backend')} />
+        <Stat label="Barge-ins" v={n('interrupt')} />
+        <Stat label="Guards / exceptions" v={n('guard') + n('error')} tone="warn" />
+        <label className="toggle"><input type="checkbox" checked={hideTalk} onChange={(e) => setHideTalk(e.target.checked)} /> Actions only</label>
+      </div>
+      {!items.length && <Empty text="Start a session — every step Munshi takes shows up here, live." />}
+      <ol className="events">
+        {items.map((e) => (
+          <li key={e.id} className={`ev k-${e.kind} ${e.ok === false ? 'bad' : ''}`} onClick={() => setOpen(open === e.id ? null : e.id)}>
+            <span className="ev-ic"><Icon name={KIND[e.kind].icon} size={13} /></span>
+            <div className="ev-main">
+              <div className="ev-top">
+                <span className="ev-kind">{KIND[e.kind].label}</span>
+                <span className="ev-title">{e.title}</span>
+                {e.ms != null && <span className="ev-ms">{e.ms} ms</span>}
+                <span className="ev-t">{timeS(e.at)}</span>
+              </div>
+              {e.detail && <div className={`ev-detail ${open === e.id ? 'open' : ''}`}>{e.detail}</div>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Stat({ label, v, tone }: { label: string; v: string | number; tone?: string }) {
+  return (
+    <div className={`stat ${tone || ''}`}>
+      <b>{v}</b>
+      <span>{label}</span>
+    </div>
+  );
+}
+function Empty({ text }: { text: string }) {
+  return <div className="empty">{text}</div>;
+}
+
+const pct = (a: number[], p: number) => {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
+};
+
+function Latency() {
+  const m = useStore((s) => s.metrics);
+  const groups: { kind: Metric['kind']; label: string; hint: string; filter?: (x: Metric) => boolean }[] = [
+    { kind: 'voice', label: 'Voice → voice', hint: 'Rep stops talking → Munshi starts speaking' },
+    { kind: 'tool', label: 'Tool / backend', hint: 'Each tool + backend write' },
+    { kind: 'whatsapp', label: 'WhatsApp delivery', hint: 'Sent → delivered (simulated network)' },
+    { kind: 'confirm', label: 'Shopkeeper turnaround', hint: 'Sent → verified reply' },
+    { kind: 'setup', label: 'Session connect', hint: 'Token + Gemini Live setup' },
+    { kind: 'summary', label: '8 PM summary', hint: 'Gemini text + TTS' },
+  ];
+  const voice = m.filter((x) => x.kind === 'voice').slice(-24);
+  const max = Math.max(1500, ...voice.map((v) => v.ms));
+  return (
+    <div className="latency">
+      <div className="lat-grid">
+        {groups.map((g) => {
+          const xs = m.filter((x) => x.kind === g.kind).map((x) => x.ms);
+          return (
+            <div className="lat-card" key={g.kind}>
+              <div className="lat-label">{g.label}</div>
+              <div className="lat-val">{xs.length ? <>{pct(xs, 50).toLocaleString('en-IN')}<small> ms p50</small></> : <span className="muted">—</span>}</div>
+              <div className="lat-sub">{xs.length ? `p90 ${pct(xs, 90).toLocaleString('en-IN')} ms · n=${xs.length}` : g.hint}</div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="lat-chart">
+        <div className="lat-chart-h">Last {voice.length || 0} voice turns <span className="muted">(ms, lower is better · 1 s target line)</span></div>
+        <svg viewBox="0 0 480 140" preserveAspectRatio="none">
+          <line x1="0" x2="480" y1={130 - (1000 / max) * 120} y2={130 - (1000 / max) * 120} className="target" />
+          {voice.map((v, i) => {
+            const h = (v.ms / max) * 120;
+            const w = 480 / 24;
+            return <rect key={i} x={i * w + 3} y={130 - h} width={w - 6} height={h} rx="3" className={v.ms > 1500 ? 'slow' : v.ms > 1000 ? 'mid' : 'fast'}><title>{v.ms} ms · {v.label}</title></rect>;
+          })}
+        </svg>
+      </div>
+      <TestNetwork />
+    </div>
+  );
+}
+
+function TestNetwork() {
+  const net = useStore((s) => s.settings.network);
+  return (
+    <div className="net-note">
+      <Icon name="phone" size={14} /> WhatsApp network is set to <b>{net}</b> in the top bar. Switch to <b>2G</b> or <b>No signal</b> to see delivery delay and
+      the fallback (shopkeeper says “haan” on the rep's phone, voice-matched).
+    </div>
+  );
+}
+
+async function playClip(id: string) {
+  const b64 = localStorage.getItem(`munshi-clip-${id}`);
+  if (!b64) return;
+  const f = await decodeTo16k(base64ToBytes(b64));
+  log('confirm', `Dispute proof played for ${id}`, { detail: "Shopkeeper's own recorded yes, with GPS + time stamp" });
+  await playF32(f);
+}
+
+function Books() {
+  const s = useStore((x) => x);
+  const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
+  return (
+    <div className="books">
+      <h4>Entries</h4>
+      {!s.drafts.length && <Empty text="No entries yet." />}
+      <table>
+        <tbody>
+          {[...s.drafts].reverse().map((d) => (
+            <tr key={d.id}>
+              <td className="mono">{d.id}</td>
+              <td>{shopName(d.shopId)}</td>
+              <td className="num">{inr(d.orderTotal)}</td>
+              <td className="num">{d.payment.amount ? inr(d.payment.amount) : '—'}</td>
+              <td><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></td>
+              <td className="proof">
+                {d.confirmation?.method === 'voice' && localStorage.getItem(`munshi-clip-${d.id}`) ? (
+                  <button className="mini" onClick={() => playClip(d.id)} title="Play the shopkeeper's own recorded yes — proof for any dispute" aria-label={`Play shopkeeper's recorded confirmation for ${d.id}`}>
+                    <Icon name="play" size={11} /> Proof
+                  </button>
+                ) : d.confirmation?.method === 'tap' ? <span className="muted" title="Tapped Confirm from registered WhatsApp">tap ✓</span> : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>Ledger (khata)</h4>
+      {!s.ledger.length && <Empty text="Nothing is written to the ledger until both sides say haan." />}
+      <table>
+        <tbody>
+          {[...s.ledger].reverse().map((l) => (
+            <tr key={l.id}>
+              <td className="mono">{time(l.at)}</td>
+              <td>{shopName(l.shopId)}</td>
+              <td>{l.type === 'sale' ? 'Sale' : `Payment (${l.mode})`}</td>
+              <td className={`num ${l.type === 'payment' ? 'credit' : ''}`}>{l.type === 'payment' ? '−' : '+'}{inr(l.amount)}</td>
+              <td className="num muted">bal {inr(l.balanceAfter)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>Visit plan</h4>
+      {!s.visits.length && <Empty text="No visits booked." />}
+      <table>
+        <tbody>
+          {s.visits.map((v) => (
+            <tr key={v.id}><td>{v.label}</td><td>{shopName(v.shopId)}</td><td className="muted">booked {time(v.bookedAt)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>Shops · udhaar</h4>
+      <table>
+        <tbody>
+          {s.shops.map((sh) => (
+            <tr key={sh.id}>
+              <td>{sh.name}</td>
+              <td className="muted">{sh.area}</td>
+              <td className="num">{inr(sh.balance)}</td>
+              <td className="bar-cell"><span className="cbar"><i style={{ width: `${Math.min(100, (sh.balance / sh.creditLimit) * 100)}%` }} className={sh.balance / sh.creditLimit > 0.85 ? 'hot' : ''} /></span></td>
+              <td className="num muted">limit {inr(sh.creditLimit)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Owner() {
+  const s = useStore((x) => x);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const approvals = s.drafts.filter((d) => d.status === 'owner_approval' && d.ownerApproval?.status === 'pending');
+  const committed = s.drafts.filter((d) => d.status === 'committed');
+  const cash = committed.reduce((a, d) => a + d.payment.amount, 0);
+  const sales = committed.reduce((a, d) => a + d.orderTotal, 0);
+
+  const decide = (id: string, ok: boolean) => {
+    ownerDecide(id, ok);
+    window.dispatchEvent(new CustomEvent('munshi:event', {
+      detail: ok
+        ? `[EVENT] Owner ${brand.ownerName} APPROVED the credit for ${id}. Read the entry back to the rep once more and ask "Theek hai?" before sending to the shopkeeper.`
+        : `[EVENT] Owner ${brand.ownerName} REJECTED the credit for ${id}; it is cancelled. Tell the rep: take more payment or reduce the order, then make a new entry.`,
+    }));
+  };
+
+  const summary = async () => {
+    setBusy(true); setErr('');
+    const t0 = performance.now();
+    const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name;
+    const data = {
+      date: new Date().toDateString(),
+      rep: brand.repName,
+      entries: s.drafts.map((d) => ({ shop: shopName(d.shopId), status: d.status, items: d.items.map((i) => `${i.qty} peti ${i.name}`), order: d.orderTotal, paid: d.payment.amount, mode: d.payment.mode, balance: d.newBalance, nextVisit: d.nextVisit?.label, confirmation: d.confirmation?.reason })),
+      lowStock: s.products.filter((p) => p.stockPeti < 10).map((p) => `${p.name}: ${p.stockPeti} peti`),
+      nearCreditLimit: s.shops.filter((x) => x.balance / x.creditLimit > 0.8).map((x) => `${x.name} ${inr(x.balance)}/${inr(x.creditLimit)}`),
+    };
+    try {
+      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', data, company: brand.company, owner: brand.ownerName, voice: 'Kore' }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      const ms = performance.now() - t0;
+      metric('summary', ms);
+      store.set((st) => { st.ownerSummary = { text: j.text, at: Date.now(), model: j.model, ms: Math.round(ms) }; });
+      log('summary', '8 PM owner summary generated', { ms: Math.round(ms), ok: true, detail: `${j.model} + ${j.ttsError ? 'browser voice (' + j.ttsError + ')' : j.ttsModel}` });
+      const f = j.audio ? await decodeTo16k(base64ToBytes(j.audio)).catch(() => null) : null;
+      if (f) await playF32(f);
+      else if ('speechSynthesis' in window) {
+        // Fallback when the free Gemini TTS quota is used up: the browser's own Hindi voice.
+        const u = new SpeechSynthesisUtterance(j.text);
+        u.lang = 'hi-IN';
+        u.rate = 1.02;
+        speechSynthesis.speak(u);
+      }
+    } catch (e: any) {
+      setErr(e.message || 'Failed');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="owner">
+      <div className="stat-row">
+        <Stat label="Sales today" v={inr(sales)} />
+        <Stat label="Cash collected" v={inr(cash)} />
+        <Stat label="Verified entries" v={committed.length} />
+        <Stat label="Waiting on you" v={approvals.length} tone={approvals.length ? 'warn' : ''} />
+      </div>
+      <h4>Needs your approval</h4>
+      {!approvals.length && <Empty text="Nothing pending. Exceptions (like crossing a credit limit) land here for a human decision." />}
+      {approvals.map((d) => {
+        const sh = s.shops.find((x) => x.id === d.shopId)!;
+        return (
+          <div className="approval" key={d.id}>
+            <div className="appr-h"><Icon name="alert" size={16} /> {sh.name} · {d.id}</div>
+            <p>{d.ownerApproval?.reason}. Order {inr(d.orderTotal)}, paid {inr(d.payment.amount)}.</p>
+            <div className="appr-actions">
+              <button className="btn ok" onClick={() => decide(d.id, true)}><Icon name="check" size={15} /> Approve credit</button>
+              <button className="btn" onClick={() => decide(d.id, false)}><Icon name="x" size={15} /> Reject</button>
+            </div>
+          </div>
+        );
+      })}
+      <h4>8 PM spoken summary</h4>
+      <div className="summary-box">
+        <button className="btn primary" onClick={summary} disabled={busy}>
+          <Icon name="play" size={15} /> {busy ? 'Munshi is preparing…' : `Play today's summary for ${brand.ownerName}`}
+        </button>
+        {err && <div className="err">{err}</div>}
+        {s.ownerSummary && (
+          <blockquote className="summary-text">
+            {s.ownerSummary.text}
+            <footer>{s.ownerSummary.model} · {s.ownerSummary.ms} ms · {time(s.ownerSummary.at)}</footer>
+          </blockquote>
+        )}
+      </div>
+    </div>
+  );
+}
