@@ -42,12 +42,15 @@ Only then are the order, payment, next visit and receipt written to the books. A
 - **8 languages**: Hinglish, हिन्दी, मराठी, English, தமிழ், বাংলা, ગુજરાતી, తెలుగు — Munshi speaks it and the rep app is labelled in it. Indian number words (*dedh hazaar, saade baara, pachchees*) and units (*peti*) understood.
 - **Type or photograph** instead of speaking: snap a **diary page or bill** and Gemini Vision turns it into the same entry.
 
-### 🤖 Agentic workflow (8 tools, real function calling)
-`find_shop` → `lookup_products` → `prepare_entry` → `request_owner_approval` → `request_shopkeeper_confirmation` → `commit_entry` (+ `query_books`, `cancel_entry`)
+### 🤖 Agentic workflow (9 tools, real function calling)
+`find_shop` → `lookup_products` → `prepare_entry` → `request_owner_approval` → `request_shopkeeper_confirmation` → `commit_entry` (+ `query_books`, `plan_route`, `cancel_entry`)
 - **GPS-aware shop matching** — two “Sharma ji”s? Munshi picks the one you're standing in, or asks.
-- **Proactive**: mentions the due balance and the last order when you arrive.
+- **Reorder nudges**: from each shop's order history Munshi estimates when stock runs out — *“Parle-G 7 din pehle 18 peti li thi (~2.6/din), ab tak khatam ho gaya hoga. 19 peti suggest karo.”* Shown as a tip on arrival and spoken in the conversation.
+- **Tomorrow's route**: *“Kal kahan jaana hai?”* → Munshi plans the beat from the godown, nearest-first, prioritising booked visits, udhaar to collect, reorders due and pending confirmations — with a mini map and a Gemini-written briefing.
+- **Proactive**: mentions the due balance when you arrive.
 - **Answers questions from the books** — *“Gupta ji ka kitna baaki hai?”*, *“aaj kitna cash aaya?”*.
 - **Commits four backend actions** after verification: order book, ledger payment, visit calendar, WhatsApp receipt.
+- **UPI payment link + QR on the receipt** for any balance due — a standard `upi://pay` link, works with every UPI app, no payment gateway or fees.
 
 ### 🛡️ Trust & human approval
 - **Do-taraf haan**: nothing is saved on the rep's word alone. The backend **blocks** `commit_entry` until the shopkeeper's yes is verified.
@@ -59,6 +62,7 @@ Only then are the order, payment, next visit and receipt written to the books. A
 - **Noisy counter mode** — mixes real market noise (traffic, crowd babble, steel clanks) into the live mic so you can see Munshi still understand, or ask only for the missing part instead of guessing.
 - **Voice reliability lab** — scores the enrolled shopkeeper vs 8 impostor voices at 5 noise levels, with an adjustable threshold and the policy at each level.
 - **Noise-aware policy** — Munshi estimates the SNR of a voice reply; when it's too noisy to trust, it asks for a **tap from the registered number** instead.
+- **Offline mode** — no signal? The mic still works: each entry is saved on the phone as a voice note with location and time, then **auto-synced** when the signal returns (Gemini transcribes and extracts it, and Munshi walks the rep through confirming it).
 - **WhatsApp network simulator** (4G / 3G / 2G / no signal) with measured delivery time, **auto-retry** when signal returns, and a voice fallback on the rep's phone.
 
 ### 📊 Owner dashboard & transparency
@@ -81,13 +85,14 @@ flowchart LR
   subgraph Phone["📱 Rep's phone (browser PWA)"]
     MIC["Mic 16 kHz PCM<br/>+ noisy-counter mixer"] --> WS
     WS["Gemini Live WebSocket<br/>(ephemeral token)"] --> SPK["Speaker 24 kHz<br/>barge-in aware"]
-    WS <--> AG["Agent tool router<br/>8 function declarations"]
+    WS <--> AG["Agent tool router<br/>9 function declarations"]
     CAM["Camera: diary / bill photo"]
+    OFF["Offline queue<br/>voice notes + GPS"]
   end
 
   subgraph Server["☁️ Vercel serverless (free)"]
     TOK["/api/session<br/>mint single-use token"]
-    GEM["/api/gemini<br/>vision · reply-intent · summary · TTS"]
+    GEM["/api/gemini<br/>vision · reply-intent · offline sync ·<br/>route briefing · summary · TTS"]
   end
 
   subgraph Google["Google Gemini API"]
@@ -110,6 +115,7 @@ flowchart LR
   TOK -. key stays here .-> LIVE
   WS <==> LIVE
   CAM --> GEM --> FLASH
+  OFF -- signal back --> GEM
   GEM --> TTS
   AG --> Backend
   AG -- request_shopkeeper_confirmation --> WA
@@ -145,7 +151,7 @@ sequenceDiagram
 |---|---|
 | **Gemini Live** (`gemini-3.8-live`, native audio) | Real-time voice, interruption, transcription, function calling for all tools |
 | **Ephemeral tokens** | Browser never sees the API key; single-use, 2-minute start window |
-| **Gemini Flash-Lite / Flash** | Reads diary/bill photos; understands the shopkeeper's voice reply (yes / no / unclear) |
+| **Gemini Flash-Lite / Flash** | Reads diary/bill photos; understands the shopkeeper's voice reply (yes / no / unclear); transcribes offline voice notes; writes the route briefing |
 | **Gemini Flash + Gemini TTS** | Writes and speaks the 8 PM owner summary |
 
 All model names are environment variables, with automatic fallback to the next model when one is busy or out of free quota.
@@ -153,13 +159,14 @@ All model names are environment variables, with automatic fallback to the next m
 ### Project layout
 
 ```
-brand.config.ts        ← name, logo, colours, fonts, voice (change branding here only)
+brand.config.ts        ← name, logo, colours, fonts, voice, UPI ID (change branding here only)
 api/session.ts         ← mints the Gemini Live token (server)
 api/gemini.ts          ← vision, reply-intent, summary, TTS (server)
 src/agent/agent.ts     ← Munshi's instructions + tool declarations + router
 src/backend/           ← mock books: shops, products, ledger, WhatsApp, guards
 src/lib/live.ts        ← Gemini Live client (WebSocket, audio in/out, barge-in)
 src/lib/speaker.ts     ← on-device voiceprint, noise mixer, SNR estimate
+src/lib/offline.ts     ← offline voice-note queue + auto-sync
 src/i18n.ts            ← languages
 src/components/        ← rep phone, shopkeeper phone, console, voice lab
 ```
@@ -189,7 +196,7 @@ Use Chrome, allow the microphone, and wear earphones for the cleanest barge-in.
 
 The key lives only in Vercel's settings. `.env.local` is git-ignored.
 
-## 90-second demo script
+## Demo script (pick what fits in 2 minutes)
 
 1. **Shopkeeper phone** → *Record voice sample* (one time).
 2. **Mic** → *“Sharma ji, bees peti Parle-G, saade baara hazaar cash mila, agle Tuesday phir aana.”*
@@ -198,8 +205,9 @@ The key lives only in Vercel's settings. `.env.local` is git-ignored.
 5. Shopkeeper → *Reply “haan” by voice* → voice match + GPS stamp → Munshi saves four things.
 6. Turn on **🔊 Noisy counter**, ask *“Gupta ji ka kitna baaki hai?”*.
 7. Location → Gupta Provision: *“das peti Bourbon aur do peti Monaco”* → out of stock + credit limit → **Owner** tab → Approve.
-8. Set network to **No signal**, send another entry, switch back → auto-retry.
-9. **Owner → Play today's summary**, then show **Latency** and **Voice lab**.
+8. Set network to **No signal** → record an entry (saved on phone) → switch back → it syncs and Munshi picks it up.
+9. Ask *“Kal kahan jaana hai?”* → route; show the UPI QR on the receipt.
+10. **Owner → Play today's summary**, then show **Latency** and **Voice lab**.
 
 ## Voice lab — honest numbers
 
@@ -207,7 +215,7 @@ The prototype voiceprint is MFCC-based with spectral-subtraction denoising, scor
 
 ## Roadmap
 
-WhatsApp Cloud API webhooks · Google Sheets / Firestore books · neural speaker embeddings · offline-first sync queue · route planning from the visit calendar.
+WhatsApp Cloud API webhooks · Google Sheets / Firestore books · neural speaker embeddings · real map routing · demand forecasting per shop.
 
 ---
 

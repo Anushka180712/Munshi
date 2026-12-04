@@ -8,6 +8,8 @@ import { Icon, HaanSteps, DraftLines, STATUS_LABEL } from './ui';
 import { LANGS } from '../i18n';
 import { log, metric } from '../backend/store';
 import { bytesToBase64 } from '../lib/audio';
+import { recordOfflineNote } from '../lib/offline';
+import { reorderSuggestions, distanceM } from '../backend/api';
 
 /** Shrink a camera photo to ≤1280 px JPEG so upload + Gemini stay fast on 3G. */
 async function shrinkImage(file: File): Promise<string> {
@@ -32,6 +34,16 @@ export function RepPhone() {
   const L = LANGS[langKey] ?? LANGS.hinglish;
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const offline = useStore((s) => s.settings.network === 'offline');
+  const queue = useStore((s) => s.offlineQueue);
+  const shops = useStore((s) => s.shops);
+  const orders = useStore((s) => s.orders.length);
+  const [offRec, setOffRec] = useState<AbortController | null>(null);
+  const here = LOCATIONS[loc];
+  const atShop = shops.find((sh) => distanceM(here, sh.gps) < 150);
+  const tips = atShop ? reorderSuggestions(atShop.id) : [];
+  void orders;
+  const pendingNotes = queue.filter((q) => q.status !== 'sent').length;
   const shopName = useStore((s) => s.shops.find((x) => x.id === draft?.shopId)?.name);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
@@ -61,7 +73,19 @@ export function RepPhone() {
       live.stop();
     }
   };
-  const toggle = () => (status === 'live' ? live.stop() : status !== 'connecting' && start());
+  const recordOffline = async () => {
+    if (offRec) { offRec.abort(); return; }
+    const ac = new AbortController();
+    setOffRec(ac);
+    setErr('');
+    try {
+      const ok = await recordOfflineNote(setLevel, ac.signal);
+      if (!ok) setErr('Awaaz saaf nahi aayi, dobara boliye.');
+    } catch (e: any) { setErr(e.message || 'Mic error'); }
+    setOffRec(null);
+    setLevel(0);
+  };
+  const toggle = () => (offline && status !== 'live' ? recordOffline() : status === 'live' ? live.stop() : status !== 'connecting' && start());
 
   const send = (t: string) => {
     if (!t.trim()) return;
@@ -93,7 +117,7 @@ export function RepPhone() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const orbState = status === 'connecting' ? 'connecting' : status !== 'live' ? 'idle' : speaking ? 'speaking' : 'listening';
+  const orbState = offRec ? 'listening' : status === 'connecting' ? 'connecting' : status !== 'live' ? 'idle' : speaking ? 'speaking' : 'listening';
 
   return (
     <div className="phone rep">
@@ -110,6 +134,15 @@ export function RepPhone() {
       </div>
       <div className="loc-chip"><Icon name="pin" size={13} /> {LOCATIONS[loc].label} · {brand.repName}</div>
 
+      {offline && <div className="offline-chip" role="status">📴 No signal — Munshi saves your words on the phone and syncs later</div>}
+      {pendingNotes > 0 && (
+        <div className="queue-chip" role="status">
+          📥 {queue.filter((q) => q.status === 'queued' || q.status === 'failed').length} waiting · {queue.filter((q) => q.status === 'syncing').length} syncing · {queue.filter((q) => q.status === 'synced').length} ready for Munshi
+        </div>
+      )}
+      {tips.length > 0 && status !== 'live' && transcript.length === 0 && (
+        <div className="tip-card"><b>💡 {atShop!.owner.split(' ')[1] || atShop!.owner} ji ke liye Munshi tip</b>{tips.slice(0, 2).map((t) => <div key={t.sku}>{t.text}</div>)}</div>
+      )}
       {noisy && status === 'live' && <div className="noise-chip" role="status">🔊 Noisy counter: market noise mixed into the mic</div>}
       <div className="chat" ref={scroller} role="log" aria-live="polite" aria-label="Conversation with Munshi">
         {transcript.length === 0 && (
@@ -152,12 +185,13 @@ export function RepPhone() {
       <div className="dock">
         <button id="mic-orb" className={`orb ${orbState}`} onClick={toggle} aria-pressed={status === 'live'} aria-label={status === 'live' ? 'Stop talking to Munshi' : 'Start talking to Munshi'} style={{ ['--lvl' as any]: level }}>
           <span className="orb-ring" />
-          <span className="orb-core"><Icon name={status === 'live' ? 'stop' : 'mic'} size={26} /></span>
+          <span className="orb-core"><Icon name={status === 'live' || offRec ? 'stop' : 'mic'} size={26} /></span>
         </button>
         <div className="orb-caption" aria-live="polite">
-          {orbState === 'idle' && L.ui.tap}
+          {offRec && '📴 Recording offline note… tap to stop'}
+          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : L.ui.tap)}
           {orbState === 'connecting' && L.ui.connecting}
-          {orbState === 'listening' && L.ui.listening}
+          {!offRec && orbState === 'listening' && L.ui.listening}
           {orbState === 'speaking' && L.ui.speaking}
         </div>
         {needPass && (

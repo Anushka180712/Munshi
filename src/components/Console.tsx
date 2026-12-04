@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, type Metric, type TimelineEvent } from '../backend/store';
-import { ownerDecide } from '../backend/api';
+import { ownerDecide, planRoute } from '../backend/api';
+import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
 import { Icon, timeS, time, STATUS_LABEL } from './ui';
 import { lazy, Suspense } from 'react';
@@ -313,6 +314,7 @@ function Owner() {
           </div>
         );
       })}
+      <RouteCard />
       <h4>8 PM spoken summary</h4>
       <div className="summary-box">
         <button className="btn primary" onClick={summary} disabled={busy}>
@@ -327,5 +329,61 @@ function Owner() {
         )}
       </div>
     </div>
+  );
+}
+
+function RouteCard() {
+  const route = useStore((s) => s.route);
+  const shops = useStore((s) => s.shops);
+  const [busy, setBusy] = useState(false);
+  const plan = async () => {
+    setBusy(true);
+    const t0 = performance.now();
+    const r = planRoute();
+    store.set((s) => { s.route = { ...r, at: Date.now() }; });
+    log('tool', "Tomorrow's route planned", { ok: true, detail: `${r.stops.length} stops · ${r.totalKm} km · nearest-first from the godown` });
+    try {
+      const res = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'route', plan: r, company: brand.company, rep: brand.repName }) });
+      const j = await res.json();
+      if (res.ok) {
+        store.set((s) => { if (s.route) { s.route.narrative = j.text; s.route.model = j.model; } });
+        metric('tool', performance.now() - t0, 'route');
+      }
+    } catch {}
+    setBusy(false);
+  };
+  // tiny map: project lat/lng into the box
+  const pts = route ? [{ lat: DEPOT.lat, lng: DEPOT.lng }, ...route.stops.map((st) => shops.find((x) => x.id === st.shopId)!.gps)] : [];
+  const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
+  const [a, b, c, d] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  const X = (lng: number) => 20 + ((lng - c) / (d - c || 1)) * 260;
+  const Y = (lat: number) => 150 - ((lat - a) / (b - a || 1)) * 130;
+  return (
+    <>
+      <h4>Tomorrow's route</h4>
+      <div className="route">
+        <button className="btn" onClick={plan} disabled={busy}><Icon name="pin" size={15} /> {busy ? 'Planning…' : route ? 'Re-plan' : `Plan tomorrow for ${brand.repName}`}</button>
+        {route && (
+          <div className="route-body">
+            <svg viewBox="0 0 300 165" className="route-map" role="img" aria-label="Route map">
+              <polyline points={pts.map((p) => `${X(p.lng)},${Y(p.lat)}`).join(' ')} />
+              {pts.map((p, i) => (
+                <g key={i} transform={`translate(${X(p.lng)},${Y(p.lat)})`}>
+                  <circle r={i === 0 ? 6 : 9} className={i === 0 ? 'depot' : ''} />
+                  {i > 0 && <text dy="3.5">{i}</text>}
+                </g>
+              ))}
+            </svg>
+            <ol className="stops">
+              {route.stops.map((st) => (
+                <li key={st.shopId}><b>{st.name}</b> <span className="muted">{st.area} · {st.km} km</span><div>{st.reasons.join(' · ')}</div></li>
+              ))}
+              {!route.stops.length && <li>No visits needed tomorrow.</li>}
+            </ol>
+          </div>
+        )}
+        {route?.narrative && <blockquote className="summary-text small">{route.narrative}<footer>{route.model} · {route.totalKm} km total</footer></blockquote>}
+      </div>
+    </>
   );
 }

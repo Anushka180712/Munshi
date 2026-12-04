@@ -1,7 +1,8 @@
 // Mock backend operations. Each one is what a real Sheets/Firestore/WhatsApp call would do,
 // with the same guards a production system needs (no commit without a verified two-sided yes).
 import { store, log, metric, inr, type Draft, type LineItem, type Confirmation } from './store';
-import { LOCATIONS, NETWORKS } from './seed';
+import { LOCATIONS, NETWORKS, DEPOT } from './seed';
+import { brand } from '../../brand.config';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -77,6 +78,7 @@ export function findShop(query: string) {
     last_visit_days_ago: sh.history?.daysAgo,
     last_order: s.orders.filter((o) => o.shopId === sh.id).slice(-1).map((o) => o.items.map((i) => `${i.qty} peti ${i.name}`).join(', '))[0] ?? sh.history?.lastOrder,
     note: sh.history?.note,
+    reorder_due: reorderSuggestions(sh.id).map((r) => r.text),
     voice_enrolled: s.voiceprints.some((v) => v.shopId === sh.id),
   };
 }
@@ -360,9 +362,11 @@ export async function commitEntry(draftId: string) {
       store.set((st) => { st.visits.push({ id: ref + '-V', shopId: d.shopId, date: d.nextVisit!.date, label: d.nextVisit!.label, bookedAt: Date.now() }); })
     );
   const receiptId = 'RCPT-' + d.id.split('-')[1];
-  await step('whatsapp.send_receipt', `${receiptId} → ${shop.owner}`, () =>
+  const upi = d.newBalance > 0 ? { amount: d.newBalance, link: upiLink(d.newBalance, receiptId) } : undefined;
+  await step('whatsapp.send_receipt', `${receiptId} → ${shop.owner}${upi ? ` · UPI link for ${inr(upi.amount)}` : ''}`, () =>
     store.set((st) => {
       st.receipts.push({
+        upi,
         id: receiptId,
         shopId: d.shopId,
         at: Date.now(),
@@ -435,3 +439,75 @@ export function retryUndelivered() {
       requestShopkeeperConfirmation(d.id);
     });
 }
+
+// ───────────────────────── UPI (free, no gateway) ─────────────────────────
+export function upiLink(amount: number, ref: string) {
+  const q = new URLSearchParams({ pa: brand.upiId, pn: brand.company.split(',')[0], am: String(Math.round(amount)), cu: 'INR', tn: `${ref} balance` });
+  return `upi://pay?${q.toString()}`;
+}
+
+// ───────────────────────── reorder nudges ─────────────────────────
+/** From the shop's order history: which items are about to run out (≤1 day of stock left). */
+export function reorderSuggestions(shopId: string) {
+  const s = store.get();
+  const sh = s.shops.find((x) => x.id === shopId);
+  if (!sh?.history?.items) return [];
+  const orderedToday = new Set(s.orders.filter((o) => o.shopId === shopId).flatMap((o) => o.items.map((i) => i.sku)));
+  return sh.history.items
+    .filter((i) => !orderedToday.has(i.sku))
+    .map((i) => {
+      const p = s.products.find((x) => x.sku === i.sku)!;
+      const perDay = i.qty / i.cycleDays;
+      const daysLeft = Math.round(i.cycleDays - sh.history!.daysAgo);
+      const short = p.name.replace(/ \d+g$/, '');
+      return {
+        sku: i.sku,
+        product: p.name,
+        daysLeft,
+        suggestQty: Math.ceil(i.qty * 1.05),
+        text:
+          daysLeft <= 0
+            ? `${short}: ${sh.history!.daysAgo} din pehle ${i.qty} peti li thi (~${perDay.toFixed(1)}/din) — ab tak khatam ho chuka hoga. ${Math.ceil(i.qty * 1.05)} peti suggest karo.`
+            : `${short}: ~${daysLeft} din ka stock bacha hai. Aaj poochh lo.`,
+      };
+    })
+    .filter((r) => r.daysLeft <= 1)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+}
+
+// ───────────────────────── tomorrow's route ─────────────────────────
+export function planRoute(): Omit<import('./store').RoutePlan, 'at' | 'narrative' | 'model'> {
+  const s = store.get();
+  const t = new Date(); t.setDate(t.getDate() + 1);
+  const tomorrow = t.toISOString().slice(0, 10);
+  const cands = s.shops.map((sh) => {
+    const reasons: string[] = [];
+    let score = 0;
+    if (s.visits.some((v) => v.shopId === sh.id && v.date === tomorrow)) { reasons.push('visit booked for tomorrow'); score += 5; }
+    const due = sh.balance / sh.creditLimit;
+    if (sh.balance >= 5000) { reasons.push(`collect ${inr(sh.balance)} udhaar${due > 0.8 ? ' (near limit)' : ''}`); score += due > 0.8 ? 4 : 2; }
+    // reorder due by tomorrow
+    const days = (sh.history?.daysAgo ?? 0) + 1;
+    const runningOut = (sh.history?.items || []).filter((i) => i.cycleDays - days <= 1 && !s.orders.some((o) => o.shopId === sh.id && o.items.some((x) => x.sku === i.sku)));
+    if (runningOut.length) { reasons.push(`reorder due: ${runningOut.map((i) => s.products.find((p) => p.sku === i.sku)!.name.replace(/ \d+g$/, '')).join(', ')}`); score += 3; }
+    if (s.drafts.some((d) => d.shopId === sh.id && ['awaiting_shopkeeper', 'disputed'].includes(d.status))) { reasons.push('confirmation pending'); score += 3; }
+    return { sh, reasons, score };
+  }).filter((c) => c.score >= 2);
+  // nearest-neighbour route from the godown
+  const stops: { shopId: string; name: string; area: string; reasons: string[]; km: number }[] = [];
+  let at: { lat: number; lng: number } = DEPOT;
+  let total = 0;
+  const left = [...cands];
+  while (left.length) {
+    left.sort((a, b) => distanceM(at, a.sh.gps) / (1 + a.score * 0.15) - distanceM(at, b.sh.gps) / (1 + b.score * 0.15));
+    const n = left.shift()!;
+    const km = distanceM(at, n.sh.gps) / 1000;
+    total += km;
+    stops.push({ shopId: n.sh.id, name: n.sh.name, area: n.sh.area, reasons: n.reasons, km: +km.toFixed(1) });
+    at = n.sh.gps;
+  }
+  return { date: tomorrow, stops, totalKm: +total.toFixed(1) };
+}
+
+// ───────────────────────── offline queue ─────────────────────────
+export const offlineKey = (id: string) => `munshi-offline-${id}`;

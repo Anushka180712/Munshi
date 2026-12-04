@@ -22,7 +22,7 @@ LANGUAGE & STYLE
 
 WORKFLOW (follow strictly — this is a financial record)
 1. Identify the shop with find_shop. If ambiguous, ask which one (by area). Shop names like "Sharma ji wali dukaan" are normal.
-   Be proactive in ONE short phrase when useful: due balance ("3,200 baaki hai"), or last order ("pichhli baar 18 peti li thi"). Don't repeat it every turn.
+   Be proactive in ONE short phrase when useful: due balance ("3,200 baaki hai"), or a reorder nudge from reorder_due ("Parle-G ab tak khatam ho gaya hoga, 19 peti poochh lo?"). Say it once, don't repeat.
 2. Resolve every product with lookup_products (one call with all names). If a product is not found or OUT OF STOCK, say so and ask/suggest — never guess.
 3. Call prepare_entry with shop, items (sku + qty in peti), payment, next visit. Then read back the result in ONE short sentence and ask "Theek hai?".
 4. CORRECTIONS: if the rep corrects anything ("nahi, pachchees peti", "cash nahi UPI"), call prepare_entry again with the SAME draft_id and the full corrected values, then read back again. Only mention what changed.
@@ -34,6 +34,8 @@ WORKFLOW (follow strictly — this is a financial record)
 10. If the rep says "cancel"/"chhodo", call cancel_entry.
 11. Questions about the books ("Sharma ji ka kitna baaki hai?", "aaj kitna cash aaya?", "kal kahan jaana hai?") → call query_books and answer in one sentence.
 12. If an [EVENT] gives an order read from a diary/bill PHOTO, treat it like spoken input: run the same steps (find_shop, lookup_products, prepare_entry) and read back for the rep's yes.
+14. "Kal kahan jaana hai?" / route questions → call plan_route and say the stops in order with one reason each, short.
+15. [EVENT]s about OFFLINE voice notes that synced: they were recorded with no signal. Process each like a spoken order (find_shop … prepare_entry), read back, and get the rep's yes before sending to the shopkeeper.
 13. NOISY COUNTER: if the audio is noisy or a number is cut off, never guess. Repeat what you got and ask only for the missing part ("Kitni peti? Bees ya pachchees?").
 
 If interrupted, stop and listen. Start the session by greeting ${brand.repName} in a few words (e.g. "Haan ${brand.repName} bhai, boliye.").`;
@@ -100,6 +102,11 @@ export const toolDeclarations = [
     },
   },
   {
+    name: 'plan_route',
+    description: "Plan tomorrow's beat: which shops to visit and in what order (booked visits, udhaar to collect, reorders due, pending confirmations), starting from the godown, nearest-first.",
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
     name: 'cancel_entry',
     description: 'Cancel a draft that should not be saved.',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id'), reason: S('Why') }, required: ['draft_id', 'reason'] },
@@ -115,6 +122,7 @@ const TOOL_LABEL: Record<string, string> = {
   commit_entry: 'Save to books',
   cancel_entry: 'Cancel entry',
   query_books: 'Read the books',
+  plan_route: "Plan tomorrow's route",
 };
 
 function short(o: unknown) {
@@ -134,6 +142,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'request_shopkeeper_confirmation': result = api.requestShopkeeperConfirmation(args.draft_id); break;
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
       case 'cancel_entry': result = api.cancelEntry(args.draft_id, args.reason); break;
+      case 'plan_route': { const r = api.planRoute(); store.set((st) => { st.route = { ...r, at: Date.now() }; }); result = r; break; }
       case 'query_books': result = api.queryBooks(args.scope, args.shop_query); break;
       default: result = { ok: false, error: `Unknown tool ${name}` };
     }

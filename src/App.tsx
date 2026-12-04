@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { LANGS, type LangKey } from './i18n';
 import { retryUndelivered } from './backend/api';
+import { syncOffline, deliverSynced } from './lib/offline';
+import { log } from './backend/store';
 import { brand } from '../brand.config';
 import { useStore, store } from './backend/store';
 import { LOCATIONS, NETWORKS, type LocationKey, type NetworkKey } from './backend/seed';
@@ -21,7 +23,13 @@ export default function App() {
   const model = useStore((s) => s.live.model);
 
   // WhatsApp auto-retry: when the signal comes back, and every 15 s while something is undelivered.
-  useEffect(() => { retryUndelivered(); }, [settings.network]);
+  useEffect(() => {
+    retryUndelivered();
+    if (settings.network === 'offline') {
+      if (store.get().live.status === 'live') { live.stop(); log('error', 'Signal lost — switched to offline mode', { ok: false, detail: 'New entries are saved on the phone and synced when the signal returns.' }); }
+    } else syncOffline();
+  }, [settings.network]);
+  useEffect(() => { if (status === 'live') { const t = setTimeout(deliverSynced, 4000); return () => clearTimeout(t); } }, [status]);
   useEffect(() => { const t = setInterval(retryUndelivered, 15000); return () => clearInterval(t); }, []);
   // Accessibility: Space toggles the mic (when not typing), big-text mode, reduced motion respected in CSS.
   useEffect(() => {

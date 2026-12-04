@@ -172,6 +172,30 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
     }
 
+    if (b.task === 'voice-order') {
+      // Voice note recorded OFFLINE, synced later → transcript + order summary
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts: [
+          { inlineData: { mimeType: b.mimeType || 'audio/wav', data: b.audio } },
+          { text: 'A field sales rep in India recorded this voice note at a kirana shop while offline (Hindi/English/Hinglish or another Indian language, maybe noisy). Transcribe it in Roman script and summarise the order in one line: shop, items with peti quantities, payment received, next visit. Do not invent anything; mark unclear parts.' },
+        ] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: { type: 'OBJECT', properties: { transcript: { type: 'STRING' }, order_summary: { type: 'STRING' }, unclear: { type: 'STRING' } }, required: ['transcript', 'order_summary'] },
+        },
+      }, FAST_MODELS);
+      return Response.json({ ...JSON.parse(textOf(j) || '{}'), model, ms: ms() });
+    }
+
+    if (b.task === 'route') {
+      const { j, model } = await generateWithFallback(key, {
+        contents: [{ parts: [{ text:
+          `You are Munshi, voice clerk of ${b.company}. Explain tomorrow's visit plan to the rep ${b.rep} in warm, short Hinglish (max 60 words, Roman script, no markdown). ` +
+          'Keep the given order, give the main reason for each stop, and one tip (what to carry or collect). Use ONLY these facts:\n' + JSON.stringify(b.plan) }] }],
+      });
+      return Response.json({ text: textOf(j).trim(), model, ms: ms() });
+    }
+
     if (b.task === 'tts') {
       const a = await tts(key, String(b.text || '').slice(0, 400), b.voice || 'Kore');
       return Response.json({ ...a, ms: ms() });

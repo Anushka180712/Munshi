@@ -6,6 +6,14 @@ import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
 import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
 import { live } from '../lib/live';
 import { DraftLines, Icon, time } from './ui';
+import qrcode from 'qrcode-generator';
+
+function UpiQr({ link }: { link: string }) {
+  const q = qrcode(0, 'M');
+  q.addData(link);
+  q.make();
+  return <div className="upi-qr" aria-label="UPI QR code" dangerouslySetInnerHTML={{ __html: q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }) }} />;
+}
 
 const ENROL_MS = 5000;
 const REPLY_MS = 3500;
@@ -198,6 +206,16 @@ export function ShopPhone() {
           <div key={r.id} className="wa-msg in receipt">
             <div className="wa-h">🧾 Receipt {r.id}</div>
             <p>{r.text}</p>
+            {r.upi && (
+              <div className="upi">
+                <UpiQr link={r.upi.link} />
+                <div>
+                  <b>Pay {inr(r.upi.amount)} by UPI</b>
+                  <span>Scan or tap — any UPI app. No extra charge.</span>
+                  <a className="wa-btn primary" href={r.upi.link}>Pay with UPI</a>
+                </div>
+              </div>
+            )}
             <div className="wa-foot">{time(r.at)}</div>
           </div>
         ))}

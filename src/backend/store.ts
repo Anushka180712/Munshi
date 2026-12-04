@@ -67,6 +67,9 @@ export type TimelineEvent = {
 
 export type Metric = { at: number; kind: 'voice' | 'tool' | 'whatsapp' | 'confirm' | 'setup' | 'summary'; ms: number; label?: string };
 
+export type OfflineNote = { id: string; at: number; location: string; seconds: number; status: 'queued' | 'syncing' | 'synced' | 'sent' | 'failed'; extracted?: string };
+export type RoutePlan = { at: number; date: string; stops: { shopId: string; name: string; area: string; reasons: string[]; km: number }[]; totalKm: number; narrative?: string; model?: string };
+
 export type Voiceprint = { shopId: string; vector: number[]; enrolledAt: number; seconds: number };
 
 export type State = {
@@ -76,7 +79,9 @@ export type State = {
   orders: { id: string; draftId: string; shopId: string; items: LineItem[]; total: number; at: number }[];
   ledger: { id: string; shopId: string; at: number; type: 'sale' | 'payment'; amount: number; mode?: string; balanceAfter: number; ref: string }[];
   visits: { id: string; shopId: string; date: string; label: string; bookedAt: number }[];
-  receipts: { id: string; shopId: string; at: number; text: string }[];
+  receipts: { id: string; shopId: string; at: number; text: string; upi?: { link: string; amount: number } }[];
+  offlineQueue: OfflineNote[];
+  route?: RoutePlan;
   timeline: TimelineEvent[];
   metrics: Metric[];
   voiceprints: Voiceprint[];
@@ -89,7 +94,7 @@ export type State = {
   seq: number;
 };
 
-const KEY = 'munshi-state-v4';
+const KEY = 'munshi-state-v5';
 
 function initial(): State {
   return {
@@ -107,6 +112,7 @@ function initial(): State {
     live: { status: 'idle' },
     transcript: [],
     waRetries: {},
+    offlineQueue: [],
     seq: 100,
   };
 }

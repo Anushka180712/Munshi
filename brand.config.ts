@@ -15,7 +15,8 @@ export const brand = {
   team: 'EchoMind',
   company: 'Shree Ganesh Distributors, Nagpur', // the distributor using Munshi
   repName: 'Ramesh',
-  ownerName: 'Gupta ji',
+  ownerName: 'Agarwal ji',
+  upiId: 'shreeganesh@okaxis', // UPI ID on receipts (demo value — put the real one here)
   logo: '/brand/logo.svg',
   favicon: '/brand/logo.svg',
 
