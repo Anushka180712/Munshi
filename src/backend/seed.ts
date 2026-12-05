@@ -15,7 +15,7 @@ export type Shop = {
   source?: 'seed' | 'map' | 'phone' | 'self' | 'demo';
   addedBy?: string;
   /** Shopkeeper's own price list: their agreed rate (₹/peti) and discount per item. */
-  catalog?: { sku: string; rate: number; discountPct: number }[];
+  catalog?: { sku: string; rate: number; discountPct: number; /** company rate as this shopkeeper knows it (when different from the list) */ listRate?: number }[];
   updatedAt?: number;
   history?: { daysAgo: number; lastOrder: string; note?: string; items?: { sku: string; qty: number; cycleDays: number }[] };
 };

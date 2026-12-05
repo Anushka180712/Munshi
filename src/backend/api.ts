@@ -783,7 +783,7 @@ export function addMessage(draftId: string, from: 'rep' | 'shop', text: string, 
   if (from === 'shop') notifyRep(`[EVENT] Shopkeeper wrote on ${draftId}: "${text.trim()}". Tell the rep in one short line.`, d.repId);
 }
 
-export function saveCatalog(shopId: string, catalog: { sku: string; rate: number; discountPct: number }[]) {
+export function saveCatalog(shopId: string, catalog: { sku: string; rate: number; discountPct: number; listRate?: number }[]) {
   store.set((st) => { st.shops.find((x) => x.id === shopId)!.catalog = catalog; });
   log('backend', 'Shopkeeper updated their price list', { detail: `${catalog.length} items`, ok: true });
 }

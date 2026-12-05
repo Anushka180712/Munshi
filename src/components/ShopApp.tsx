@@ -263,6 +263,9 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
         <div className="line bal"><span /><span className="n">{t('balance')}</span><span /><span className="a">{inr(d.prevBalance + total - d.payment.amount)}</span></div>
         {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
       </div>
+      {d.notes.some((n) => /stock/i.test(n)) && (
+        <div className="stock-note">📦 {d.notes.filter((n) => /stock/i.test(n)).map((n) => n.replace(/^Only (\S+) (\S+) of (.+) in stock \(asked (\S+)\)$/, '$3: rep ne $4 $2 maange, company stock mein sirf $1 hai, isliye $1 likha')).join(' · ')}</div>
+      )}
       {!!d.requests?.length && (
         <div className="shop-reqs">
           <b>📝 {t('special_req')}</b>
@@ -507,13 +510,13 @@ export function ShopItems({ shopId }: { shopId: string }) {
     products.map((p) => {
       const c = shop.catalog?.find((x) => x.sku === p.sku);
       // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
-      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0 };
+      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti };
     })
   );
   const [ok, setOk] = useState(false);
   const timer = useRef<number>();
   const save = () => {
-    saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct }) => ({ sku, rate, discountPct })));
+    saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct, listRate }) => ({ sku, rate, discountPct, ...(listRate !== products.find((p) => p.sku === sku)?.ratePerPeti ? { listRate } : {}) })));
     setOk(true);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOk(false), 1800);
@@ -528,7 +531,8 @@ export function ShopItems({ shopId }: { shopId: string }) {
           const set = (patch: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           return (
             <li key={r.sku} className={r.on ? '' : 'off'}>
-              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b><small>{t('list_price')} {inr(p.ratePerPeti)} · {p.packsPerPeti}/peti</small></span></label>
+              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b><small>{p.packsPerPeti}/peti · <span className={p.stockPeti === 0 ? 'hot' : p.stockPeti < 10 ? 'warn-t' : ''}>{t('stock')}: {p.stockPeti === 0 ? t('out_of_stock') : `${p.stockPeti} peti`}</span></small></span></label>
+              <label className="it-f list-price">{t('list_price')}<span>₹<input type="number" inputMode="numeric" value={r.listRate} disabled={!r.on} onChange={(e) => set({ listRate: +e.target.value })} aria-label={`${t('list_price')} ${p.name}`} /></span></label>
               <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
             </li>
           );

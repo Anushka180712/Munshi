@@ -141,7 +141,7 @@ function Timeline() {
 function Stat({ label, v, tone }: { label: string; v: string | number; tone?: string }) {
   return (
     <div className={`stat ${tone || ''}`}>
-      <b>{v}</b>
+      <b style={{ fontSize: `${Math.max(12, Math.min(22, 132 / Math.max(6, String(v).length)))}px` }}>{v}</b>
       <span>{label}</span>
     </div>
   );
@@ -372,7 +372,10 @@ function OrdersBoard() {
   useStore((x) => x.payments);
   const rep = (id?: string) => s.users.find((u) => u.id === id)?.name || '—';
   const shop = (id: string) => s.shops.find((x) => x.id === id);
-  const orders = s.drafts.filter((d) => d.status !== 'draft').sort((a, b) => b.updatedAt - a.updatedAt);
+  const [repF, setRepF] = useState('all');
+  const allOrders = s.drafts.filter((d) => d.status !== 'draft').sort((a, b) => b.updatedAt - a.updatedAt);
+  const repIds = Array.from(new Set(allOrders.map((d) => d.repId || '')));
+  const orders = repF === 'all' ? allOrders : allOrders.filter((d) => (d.repId || '') === repF);
   const pending = orders.filter((d) => d.status === 'owner_approval');
   const paidOf = (d: (typeof orders)[number]) => orderPay(d).status === 'received';
   const count = (k: 'pending' | 'shop' | 'unpaid' | 'paid') => orders.filter((d) => k === 'pending' ? d.status === 'owner_approval' : k === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : k === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status)).length;
@@ -420,6 +423,14 @@ function OrdersBoard() {
         ]} />}
       <div className="ob-head">
         <h4>Orders from your team</h4>
+        {repIds.length > 1 && (
+          <div className="filters rep-filter" aria-label="Orders by rep">
+            <button className={repF === 'all' ? 'on' : ''} onClick={() => setRepF('all')}>All reps · {allOrders.length}</button>
+            {repIds.map((id) => { const ds = allOrders.filter((d) => (d.repId || '') === id); return (
+              <button key={id} className={repF === id ? 'on' : ''} onClick={() => setRepF(id)}>{rep(id)} · {ds.length} · {inr(ds.filter((d) => d.status === 'committed').reduce((a, d) => a + d.orderTotal, 0))}</button>
+            ); })}
+          </div>
+        )}
         <div className="filters">
           {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
         </div>
@@ -436,7 +447,7 @@ function OrdersBoard() {
                 {isP && ownerId && <input type="checkbox" checked={sel.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} aria-label="Select" />}
                 <div className="ob-main">
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
-                  <div className="muted small">{rep(d.repId)} · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
+                  <div className="muted small"><b className="ob-rep">👤 {rep(d.repId)}</b> · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
                 <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>

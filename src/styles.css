@@ -863,3 +863,16 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .vcmd-btn.rec { background: #c2412d; box-shadow: 0 0 0 calc(4px + var(--lvl, 0) * 14px) #c2412d33; }
 .vcmd-btn.think { background: var(--indigo, #2d3a6b); }
 .vcmd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.stat { overflow: hidden; }
+.stat b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.items li { grid-template-columns: 1fr 1fr; }
+.items li .it-name { grid-column: 1 / -1; }
+.it-f.list-price { flex-direction: column; align-items: stretch; gap: 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; }
+.it-f.list-price span { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--ink); }
+.it-f.list-price input { font-size: 14px; padding: 8px; }
+.warn-t { color: #b4580f; font-weight: 700; }
+.stock-note { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #fff4e0; border: 1px solid #f0c98a; font-size: 13px; }
+.rep-filter { flex-wrap: wrap; margin-top: 6px; }
+.ob-rep { color: var(--ink); }
+.owner-body .stat { padding: 8px 8px; }
+.stat b { text-overflow: clip; }
