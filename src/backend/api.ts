@@ -788,6 +788,11 @@ export function saveCatalog(shopId: string, catalog: { sku: string; rate: number
   log('backend', 'Shopkeeper updated their price list', { detail: `${catalog.length} items`, ok: true });
 }
 
+/** Shopkeeper corrects pack size and stock (in peti) for items. */
+export function saveStock(rows: { sku: string; packsPerPeti: number; stockPeti: number }[]) {
+  store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti * 100) / 100; } }));
+}
+
 export function pinShop(shopId: string, gps: { lat: number; lng: number }, area?: string) {
   store.set((st) => { const sh = st.shops.find((x) => x.id === shopId)!; sh.gps = gps; sh.pinned = true; if (area) sh.area = area; });
   log('backend', 'Shop location pinned on map', { ok: true });

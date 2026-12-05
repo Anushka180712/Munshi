@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
 import { VoiceCmd } from './VoiceCmd';
-import { upiLinkFor, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { upiLinkFor, saveStock, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -510,12 +510,13 @@ export function ShopItems({ shopId }: { shopId: string }) {
     products.map((p) => {
       const c = shop.catalog?.find((x) => x.sku === p.sku);
       // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
-      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti };
+      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti, packs: p.packsPerPeti, stock: p.stockPeti };
     })
   );
   const [ok, setOk] = useState(false);
   const timer = useRef<number>();
   const save = () => {
+    saveStock(rows.map(({ sku, packs, stock }) => ({ sku, packsPerPeti: packs, stockPeti: stock })));
     saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct, listRate }) => ({ sku, rate, discountPct, ...(listRate !== products.find((p) => p.sku === sku)?.ratePerPeti ? { listRate } : {}) })));
     setOk(true);
     clearTimeout(timer.current);
@@ -531,7 +532,9 @@ export function ShopItems({ shopId }: { shopId: string }) {
           const set = (patch: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           return (
             <li key={r.sku} className={r.on ? '' : 'off'}>
-              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b><small>{p.packsPerPeti}/peti · <span className={p.stockPeti === 0 ? 'hot' : p.stockPeti < 10 ? 'warn-t' : ''}>{t('stock')}: {p.stockPeti === 0 ? t('out_of_stock') : `${p.stockPeti} peti`}</span></small></span></label>
+              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b>{r.stock === 0 ? <small className="hot">{t('out_of_stock')}</small> : r.stock < 10 ? <small className="warn-t">{t('low_stock')}</small> : null}</span></label>
+              <label className="it-f list-price">{t('per_peti')}<span><input type="number" inputMode="numeric" min={1} value={r.packs} onChange={(e) => set({ packs: Math.max(1, +e.target.value) })} aria-label={`${t('per_peti')} ${p.name}`} /></span></label>
+              <label className="it-f list-price">{t('stock')} (peti)<span><input type="number" inputMode="numeric" min={0} value={r.stock} onChange={(e) => set({ stock: Math.max(0, +e.target.value) })} aria-label={`${t('stock')} ${p.name}`} /></span></label>
               <label className="it-f list-price">{t('list_price')}<span>₹<input type="number" inputMode="numeric" value={r.listRate} disabled={!r.on} onChange={(e) => set({ listRate: +e.target.value })} aria-label={`${t('list_price')} ${p.name}`} /></span></label>
               <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
             </li>
