@@ -300,7 +300,7 @@ function OrderRow({ d }: { d: Draft }) {
     <div className={`card order-row st-${d.status}`}>
       <div className="or-top">
         <b>{d.items.map((i) => `${i.qty} ${i.name.split(' ')[0]}`).join(', ') || '—'}</b>
-        <span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span>
+        <span className="or-chips"><span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span><PayChip d={d} side="shop" /></span>
       </div>
       <div className="or-sub">{inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
       <OrderPay d={d} who="shop" />
@@ -491,6 +491,7 @@ export function ShopKhata({ shopId }: { shopId: string }) {
               <b>{r.title}</b>
               <span>{r.sub} · {new Date(r.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} {time(r.at)}</span>
               {r.receipt && <span className="tx-rc">🧾 {r.receipt.id}</span>}
+              {r.kind === 'order' && (() => { const d = s.drafts.find((x) => x.id === r.id.replace(/-S$/, '')); return d ? <span><PayChip d={d} side="shop" /></span> : null; })()}
             </div>
             <span className={`tx-amt ${r.sign === '−' ? 'credit' : ''}`}>{r.sign}{inr(r.amount)}</span>
           </li>
@@ -653,6 +654,20 @@ export function PayCard({ userId, shopIds }: { userId: string; shopIds: string[]
   );
 }
 
+/** Payment status of a saved order, in the words of each side: Business "Payment done", Shop "Payment received". */
+export function PayChip({ d, side }: { d: Draft; side: 'business' | 'shop' }) {
+  useStore((s) => s.payments);
+  if (d.status !== 'committed') return null;
+  const p = orderPay(d);
+  if (!p.due && !p.payment) return null;
+  const biz = side === 'business';
+  const [cls, label] = p.status === 'received' ? ['pay-ok', biz ? '✓ Payment done' : '✓ Payment received']
+    : p.status === 'claimed' ? ['pay-wait', biz ? '⏳ Paid · shop to confirm' : '💰 Payment came · confirm']
+    : p.status === 'rejected' ? ['pay-due', biz ? '✕ Shop: not received' : '✕ Not received']
+    : ['pay-due', biz ? 'Payment due' : 'Payment pending'];
+  return <span className={`chip ${cls}`}>{label}</span>;
+}
+
 /** Pay one saved order. Rep / malik: "Pay ₹X" (UPI) or "Paid cash". Shopkeeper: "Received / Not received". */
 export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }) {
   const t = useT();
@@ -665,13 +680,9 @@ export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }
   if (!amt) return null;
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const by: 'rep' | 'malik' = who === 'owner' ? 'malik' : 'rep';
-  if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid_shop_ok')} · {inr(amt)}</div>;
-  if (status === 'claimed') {
-    const payer = payment!.by === 'malik' ? 'Business' : users.find((u) => u.id === payment!.repId)?.name || 'Business';
-    return who === 'shop' ? (
-      <div className="pay-line claimed" onClick={stop}>💰 <b>{payer}</b> {t('paid_by')} <b>{inr(amt)}</b> {payment!.mode.toUpperCase()} · {t('received_q')}</div>
-    ) : <div className="pay-line claimed" onClick={stop}>⏳ {t('wait_shop_ok')} · {inr(amt)}</div>;
-  }
+  // Done / waiting is shown by the PayChip on the row; this line is only for what needs a tap.
+  if (status === 'received') return null;
+  if (status === 'claimed') return null; // the chip says it; the shop answers in "Payments to check"
   if (who === 'shop') return <div className="pay-line" onClick={stop}><span>{t('due')} <b>{inr(amt)}</b> · {status === 'rejected' ? t('you_said_not') : t('wait_rep_pay')}</span></div>;
   return (
     <div className="pay-line" onClick={stop}>

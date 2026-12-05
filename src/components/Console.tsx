@@ -4,7 +4,7 @@ import { useStore, store, inr, log, metric, notifyRep, type Metric, type Timelin
 import { lowStock, ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation, gmapsDirections } from './MapView';
-import { OrderPay } from './ShopApp';
+import { OrderPay, PayChip } from './ShopApp';
 import { VoiceCmd, type CmdResult } from './VoiceCmd';
 import { DEPOT } from '../backend/seed';
 import { base64ToBytes, decodeTo16k, playF32 } from '../lib/audio';
@@ -249,7 +249,7 @@ function Books() {
               <td>{shopName(d.shopId)}</td>
               <td className="num">{inr(d.orderTotal)}</td>
               <td className="num">{d.payment.amount ? inr(d.payment.amount) : '—'}</td>
-              <td><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span></td>
+              <td><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span> <PayChip d={d} side="business" /></td>
               <td className="proof">
                 {d.confirmation?.method === 'voice' && localStorage.getItem(`munshi-clip-${d.id}`) ? (
                   <button className="mini" onClick={() => playClip(d.id)} title="Play the shopkeeper's own recorded yes — proof for any dispute" aria-label={`Play shopkeeper's recorded confirmation for ${d.id}`}>
@@ -469,7 +469,7 @@ function OrdersBoard() {
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
                   <div className="muted small"><span className="oid">#{d.id.replace(/^ENT-/, '')}</span> · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
-                <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
+                <div className="ob-amt"><b>{inr(d.orderTotal)}</b><PayChip d={d} side="business" /><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
               {d.status === 'shop_verified' && ownerId && (
                 <div className="appr-actions">

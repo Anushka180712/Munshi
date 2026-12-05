@@ -7,7 +7,7 @@ import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
 import { MapView, myLocation, geocode, gmapsLink, gmapsDirections, type Pin } from './MapView';
-import { UpiQr, PayCard, OrderPay } from './ShopApp';
+import { UpiQr, PayCard, OrderPay, PayChip } from './ShopApp';
 
 const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' || s?.role === 'owner' ? s.userId : ''; };
 
@@ -268,7 +268,7 @@ export function RepOrders() {
         <div key={d.id} className={`card order-row st-${d.status}`} onClick={() => setOpen(open === d.id ? null : d.id)}>
           <div className="or-top">
             <b>{shops.find((x) => x.id === d.shopId)?.name}</b>
-            <span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span>
+            <span className="or-chips"><span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span><PayChip d={d} side="business" /></span>
           </div>
           <div className="or-sub">{d.id} · {inr(d.orderTotal)}{d.payment.amount ? ` · ${inr(d.payment.amount)} ${d.payment.mode}` : ''} · {time(d.updatedAt)}</div>
           <HaanSteps d={d} />
