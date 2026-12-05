@@ -435,14 +435,6 @@ function OrdersBoard() {
     <>
       <div className="ob-head">
         <h4>Orders</h4>
-        {repIds.length > 1 && (
-          <div className="filters rep-filter" aria-label="Orders by rep">
-            <button className={repF === 'all' ? 'on' : ''} onClick={() => setRepF('all')}>All reps · {allOrders.length}</button>
-            {repIds.map((id) => { const ds = allOrders.filter((d) => (d.repId || '') === id); return (
-              <button key={id} className={repF === id ? 'on' : ''} onClick={() => setRepF(id)}>{rep(id)} · {ds.length} · {inr(ds.filter((d) => d.status === 'committed').reduce((a, d) => a + d.orderTotal, 0))}</button>
-            ); })}
-          </div>
-        )}
         <div className="filters">
           {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).filter(([k]) => k !== 'pending' || count('pending')).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
         </div>
@@ -459,7 +451,7 @@ function OrdersBoard() {
                 {isP && ownerId && <input type="checkbox" checked={sel.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} aria-label="Select" />}
                 <div className="ob-main">
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
-                  <div className="muted small"><b className="ob-rep">👤 {rep(d.repId)}</b> · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
+                  <div className="muted small">{when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
                 <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
