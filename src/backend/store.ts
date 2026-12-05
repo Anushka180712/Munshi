@@ -2,7 +2,7 @@
 // local keys (session, settings, live audio state) stay on this device.
 // This is the "mock backend": shops, ledger, orders, visits, confirmations, audit trail.
 import { useSyncExternalStore } from 'react';
-import { PRODUCTS, DEMO_SHOPS, DEMO_USERS, DEMO_LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
+import { PRODUCTS, DEMO_SHOPS, DEMO_USERS, DEMO_LINKS, DEMO_ORDERS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
 export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean; /** what the rep asked for, when the shopkeeper changed the quantity */ askedQty?: number };
@@ -169,6 +169,31 @@ function initial(): State {
   };
 }
 
+/** Add the demo orders once (with their sale in the books), so the demo business has some history. */
+function seedDemoOrders(s: State) {
+  const now = Date.now();
+  for (const [id, shopId, rows, status, daysAgo] of DEMO_ORDERS) {
+    if (s.drafts.some((d) => d.id === id)) continue;
+    const shop = s.shops.find((x) => x.id === shopId);
+    if (!shop) continue;
+    const at = now - daysAgo * 86400000 - 3600000;
+    const items: LineItem[] = rows.map(([sku, qty]) => {
+      const p = s.products.find((x) => x.sku === sku);
+      const rate = shop.catalog?.find((c) => c.sku === sku)?.rate ?? p?.ratePerPeti ?? 0;
+      return { sku, name: p?.name || sku, qty, unit: 'peti', rate, amount: rate * qty, packs: 0 };
+    });
+    const total = items.reduce((a, i) => a + i.amount, 0);
+    const prev = shop.balance;
+    const done = status === 'committed';
+    s.drafts.push({ id, shopId, repId: 'U-B2', items, messages: [], orderTotal: total, payment: { amount: 0, mode: 'none' }, nextVisit: null, prevBalance: prev, newBalance: prev + total, notes: [], version: 1, changes: [], status, createdAt: at, updatedAt: at, wa: { sentAt: at, deliveredAt: at + 2000, readAt: done ? at + 60000 : undefined, network: '4g' }, ...(done ? { committedAt: at + 600000, receiptId: 'RCPT-' + id.split('-')[1] } : {}) });
+    if (done) {
+      shop.balance = prev + total; (shop as any).updatedAt = now;
+      s.orders.push({ id: id + '-O', draftId: id, shopId, items, total, at: at + 600000 });
+      s.ledger.push({ id: id + '-S', shopId, at: at + 600000, type: 'sale', amount: total, balanceAfter: shop.balance, ref: id });
+    }
+  }
+}
+
 function load(): State {
   try {
     let raw = localStorage.getItem(KEY);
@@ -190,10 +215,12 @@ function load(): State {
       DEMO_USERS.forEach((u) => { if (!s.users.some((x) => x.id === u.id)) s.users.push(structuredClone(u)); });
       DEMO_SHOPS.forEach((sh) => { if (!s.shops.some((x) => x.id === sh.id)) s.shops.push(structuredClone(sh)); });
       DEMO_LINKS.forEach((l) => { if (!s.links.some((x) => x.id === l.id)) s.links.push(structuredClone(l)); });
+      seedDemoOrders(s);
       return s;
     }
   } catch {}
   const s = initial();
+  seedDemoOrders(s);
   s.settings.lang = phoneLang();
   return s;
 }

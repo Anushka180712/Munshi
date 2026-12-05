@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, SLOT, type Session } from '../backend/store';
 import { createShop, normPhone, updateProfile } from '../backend/api';
-import type { User } from '../backend/seed';
+import { DEMO_USERS, type User } from '../backend/seed';
 import { LANGS, type LangKey } from '../i18n';
 import { useT, type StrKey } from '../strings';
 import { live } from '../lib/live';
@@ -247,7 +247,7 @@ export function Login() {
               <button type="button" className="link small" onClick={() => setDemo(!demo)}>{demo ? '▾' : '▸'} {t('demo_accounts')}</button>
               {demo && (
                 <div className="demo-list">
-                  {users.filter((u) => u.role === role && u.phone).slice(0, 6).map((u) => { const sh = u.shopId ? store.get().shops.find((x) => x.id === u.shopId) : undefined; return <button type="button" key={u.id} onClick={() => setId(u.phone!)}><b>{sh?.name || u.company || u.name}</b> · {u.phone}</button>; })}
+                  {users.filter((u) => u.role === role && u.phone && DEMO_IDS.has(u.id)).map((u) => { const sh = u.shopId ? store.get().shops.find((x) => x.id === u.shopId) : undefined; return <button type="button" key={u.id} onClick={() => setId(u.phone!)}><b>{sh?.name || u.company || u.name}</b> · {u.phone}</button>; })}
                 </div>
               )}
             </div>
@@ -258,8 +258,10 @@ export function Login() {
   );
 }
 
+const DEMO_IDS = new Set(DEMO_USERS.map((u) => u.id));
+
 /** Admin switch on the first page: one password (kept on the server), sees everything. */
-// Hidden for now (Udisha asked to keep the first page clean). Kept for later.
+// Hidden for now (to keep the first page clean). Kept for later.
 export function AdminSwitch() {
   const t = useT();
   const [on, setOn] = useState(false);
