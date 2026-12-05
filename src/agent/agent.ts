@@ -237,6 +237,11 @@ const MUTE_TOOL = {
 const malikExtra = [
   MUTE_TOOL,
   {
+    name: 'select_shop',
+    description: 'Open a shop on the order screen ("Sharma Kirana kholo", "go to Jain Traders", "Apna Stores pe chalo"). Starts a new list for that shop.',
+    parameters: { type: 'OBJECT', properties: { shop: { type: 'STRING', description: 'Shop name as said' } }, required: ['shop'] },
+  },
+  {
     name: 'open_tab',
     description: 'Open a screen of the app when the malik asks ("orders dikhao", "khata kholo", "dukaanein dikhao").',
     parameters: { type: 'OBJECT', properties: { tab: { type: 'STRING', enum: MALIK_TABS, description: 'munshi = order list, orders = all orders and payments, shops = shops and map, khata = books, me = profile' } }, required: ['tab'] },
@@ -367,6 +372,15 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
     store.set((st) => { st.settings.muted = m; });
     live.player?.setMuted(m);
     return { ok: true, muted: m, say: m ? 'Muted. Do not say anything more about it.' : 'Say one short line: "Awaaz chalu."' };
+  }
+  if (name === 'select_shop') {
+    const me = s.session?.userId;
+    const mine = s.links.filter((l) => l.repId === me && l.status === 'connected').map((l) => s.shops.find((x) => x.id === l.shopId)!).filter(Boolean);
+    const q = String(args.shop || '').toLowerCase();
+    const hit = mine.find((x) => x.name.toLowerCase() === q) || mine.find((x) => x.name.toLowerCase().includes(q) || q.includes(x.name.toLowerCase().split(' ')[0]) || x.aliases.some((a) => q.includes(a)));
+    if (!hit) return { ok: false, error: 'Not one of your shops', your_shops: mine.map((x) => x.name) };
+    store.set((st) => { st.focusShopId = hit.id; st.activeDraftId = undefined; st.navTab = 'munshi'; });
+    return { ok: true, shop_id: hit.id, opened: hit.name, say: `Say in a few words that ${hit.name} is open and ask what to order.` };
   }
   if (name === 'open_tab') {
     const tabs = role() === 'shop' ? SHOP_TABS : MALIK_TABS;

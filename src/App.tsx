@@ -66,9 +66,15 @@ function OldRep() {
 /** Demo screen: the real app three times, one phone per role. Each frame keeps its own login; data is shared,
  *  so anything changed in the app shows up here too. */
 function DemoStage() {
+  // Quick switch on each phone: which business / which shop is logged in.
+  const choices: Record<string, { user: string; name: string }[]> = {
+    owner: [{ user: 'U-B2', name: 'Mehta ji' }, { user: 'U-B1', name: 'Agarwal ji' }],
+    shop: [{ user: 'U-SH-D1', name: 'Apna Stores' }, { user: 'U-SH-D2', name: 'Sharma Kirana' }, { user: 'U-SH-D3', name: 'Jain Traders' }],
+  };
+  const [who, setWho] = useState<Record<string, string>>({ owner: 'U-B2', shop: 'U-SH-D1' });
   const phones = [
-    { as: 'owner', label: 'Business', sub: 'Kharidaar', user: 'U-B2' },
-    { as: 'shop', label: 'Shop', sub: 'Dukaandaar', user: 'U-SH-D1' },
+    { as: 'owner', label: 'Business', sub: 'Kharidaar', user: who.owner },
+    { as: 'shop', label: 'Shop', sub: 'Dukaandaar', user: who.shop },
   ];
   return (
     <div className="demo3">
@@ -80,8 +86,12 @@ function DemoStage() {
       <main className="demo3-stage">
         {phones.map((p, i) => (
           <section key={p.as} className="demo3-col">
-            <div className="demo3-label"><span>{i + 1}</span> {p.label} <small>{p.sub}</small></div>
-            <div className="demo3-phone"><iframe title={p.label} src={`./?as=${p.as}&user=${p.user}`} allow="microphone; geolocation; clipboard-write" /></div>
+            <div className="demo3-label"><span>{i + 1}</span> {p.label} <small>{p.sub}</small>
+              <select className="demo3-switch" value={p.user} onChange={(e) => setWho((w) => ({ ...w, [p.as]: e.target.value }))} aria-label={`Switch ${p.label}`}>
+                {choices[p.as].map((c) => <option key={c.user} value={c.user}>{c.name}</option>)}
+              </select>
+            </div>
+            <div className="demo3-phone"><iframe key={p.user} title={p.label} src={`./?as=${p.as}&user=${p.user}`} allow="microphone; geolocation; clipboard-write" /></div>
           </section>
         ))}
       </main>

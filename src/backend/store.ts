@@ -239,8 +239,9 @@ if (typeof window !== 'undefined' && SLOT) {
   const want = new URLSearchParams(location.search).get('user');
   const flag = 'munshi-demo-login-' + SLOT;
   const u = want ? state.users.find((x) => x.id === want) : undefined;
-  if (u && !sessionStorage.getItem(flag)) {
-    sessionStorage.setItem(flag, '1');
+  // Applied once per tab for each chosen user; a reload keeps whatever login the phone has now.
+  if (u && sessionStorage.getItem(flag) !== want) {
+    sessionStorage.setItem(flag, want!);
     state.session = u.role === 'shop' ? { role: 'shop', userId: u.id, shopId: u.shopId!, name: u.name } : { role: 'owner', userId: u.id, name: u.name };
     // A short earlier chat, so the Munshi tab does not open empty on the demo page.
     if (!state.transcript.length) {
