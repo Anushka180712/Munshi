@@ -159,6 +159,11 @@ export function RepVoice() {
       )}
       {noisy && status === 'live' && <div className="noise-chip" role="status">🔊 Demo: market noise mixed into the mic</div>}
       <div className="chat" ref={scroller} role="log" aria-live="polite" aria-label="Conversation with Munshi">
+        {transcript.length > 0 && (
+          <button type="button" className="chat-clear" title="Clear chat" aria-label="Clear chat" onClick={() => { if (confirm('Clear the whole chat? Orders and khata stay as they are.')) store.set((x) => { x.transcript = []; }); }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg> Clear chat
+          </button>
+        )}
         {transcript.length === 0 && (
           <div className="empty-chat">
             <div className="empty-title">{t('hero')}</div>

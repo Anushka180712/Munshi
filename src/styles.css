@@ -951,3 +951,7 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .olist.closed { padding: 6px 8px 6px 12px; gap: 0; border-radius: 14px; }
 .olist.closed .ol-head select { padding: 4px 8px; }
 .ol-sum { color: var(--muted, #6b6b6b); font-weight: 700; }
+
+/* Clear chat: small pill pinned to the top right of the chat */
+.chat-clear { position: sticky; top: 0; z-index: 2; align-self: flex-end; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted, #6b6b6b); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 0 var(--line); }
+.chat-clear:hover { color: #b3261e; border-color: #e7b4ae; }
