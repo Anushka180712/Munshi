@@ -975,3 +975,9 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .chip.pay-wait { background: #fff4dc; color: #8a5a00; border-color: #f1d9a0; }
 .chip.pay-due { background: #fdecea; color: #b3261e; border-color: #f1c4bf; }
 .or-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Order steps: always fit the card, even on narrow phones (5 steps with payment) */
+.haan-steps { flex-wrap: wrap; row-gap: 6px; gap: 3px; font-size: 10px; }
+.haan-step { gap: 4px; }
+.haan-step .dot { width: 16px; height: 16px; font-size: 9px; }
+.haan-line { min-width: 4px; }

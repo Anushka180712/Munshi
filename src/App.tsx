@@ -67,8 +67,8 @@ function OldRep() {
  *  so anything changed in the app shows up here too. */
 function DemoStage() {
   const phones = [
-    { as: 'owner', label: 'Business', sub: 'Kharidaar' },
-    { as: 'shop', label: 'Shop', sub: 'Dukaandaar' },
+    { as: 'owner', label: 'Business', sub: 'Kharidaar', user: 'U-B2' },
+    { as: 'shop', label: 'Shop', sub: 'Dukaandaar', user: 'U-SH-D1' },
   ];
   return (
     <div className="demo3">
@@ -81,7 +81,7 @@ function DemoStage() {
         {phones.map((p, i) => (
           <section key={p.as} className="demo3-col">
             <div className="demo3-label"><span>{i + 1}</span> {p.label} <small>{p.sub}</small></div>
-            <div className="demo3-phone"><iframe title={p.label} src={`./?as=${p.as}`} allow="microphone; geolocation; clipboard-write" /></div>
+            <div className="demo3-phone"><iframe title={p.label} src={`./?as=${p.as}&user=${p.user}`} allow="microphone; geolocation; clipboard-write" /></div>
           </section>
         ))}
       </main>

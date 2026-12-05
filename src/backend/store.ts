@@ -172,7 +172,7 @@ function initial(): State {
 /** Add the demo orders once (with their sale in the books), so the demo business has some history. */
 function seedDemoOrders(s: State) {
   const now = Date.now();
-  for (const [id, shopId, rows, status, daysAgo] of DEMO_ORDERS) {
+  for (const [id, shopId, rows, status, daysAgo, paid] of DEMO_ORDERS) {
     if (s.drafts.some((d) => d.id === id)) continue;
     const shop = s.shops.find((x) => x.id === shopId);
     if (!shop) continue;
@@ -190,6 +190,14 @@ function seedDemoOrders(s: State) {
       shop.balance = prev + total; (shop as any).updatedAt = now;
       s.orders.push({ id: id + '-O', draftId: id, shopId, items, total, at: at + 600000 });
       s.ledger.push({ id: id + '-S', shopId, at: at + 600000, type: 'sale', amount: total, balanceAfter: shop.balance, ref: id });
+      if (paid !== 'none') {
+        const pid = 'PAY-' + id.split('-')[1];
+        s.payments.push({ id: pid, shopId, amount: total, mode: 'cash', status: paid, at: at + 900000, by: 'malik', repId: 'U-B2', draftId: id, updatedAt: at + 900000, ...(paid === 'received' ? { receivedAt: at + 1200000 } : {}) });
+        if (paid === 'received') {
+          shop.balance -= total;
+          s.ledger.push({ id: id + '-P', shopId, at: at + 1200000, type: 'payment', amount: total, mode: 'cash', balanceAfter: shop.balance, ref: pid });
+        }
+      }
     }
   }
 }
@@ -226,6 +234,16 @@ function load(): State {
 }
 
 let state: State = typeof window === 'undefined' ? initial() : load();
+// Demo page: each phone opens already logged in (?user=U-B2 / U-SH-D1), once per browser tab, so a later logout or login sticks.
+if (typeof window !== 'undefined' && SLOT) {
+  const want = new URLSearchParams(location.search).get('user');
+  const flag = 'munshi-demo-login-' + SLOT;
+  const u = want ? state.users.find((x) => x.id === want) : undefined;
+  if (u && !sessionStorage.getItem(flag)) {
+    sessionStorage.setItem(flag, '1');
+    state.session = u.role === 'shop' ? { role: 'shop', userId: u.id, shopId: u.shopId!, name: u.name } : { role: 'owner', userId: u.id, name: u.name };
+  }
+}
 const listeners = new Set<() => void>();
 const sharedListeners = new Set<(changed: SharedKey[]) => void>();
 const resetListeners = new Set<() => void>();
