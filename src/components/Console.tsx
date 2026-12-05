@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, useEffect } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
-import { lowStock, ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
+import { ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
 import { myLocation, gmapsDirections } from './MapView';
 import { OrderPay, PayChip } from './ShopApp';
@@ -360,18 +360,6 @@ function Owner() {
         <Stat label="Paid to shops" v={inr(cash)} />
         {approvals.length ? <Stat label="To approve" v={approvals.length} tone="warn" /> : <Stat label="Orders today" v={todays.length} />}
       </div>
-      {(() => {
-        // Restock reminder: items running out at this business's shops (a good moment to send an order).
-        const low = s.shops.flatMap((sh) => lowStock(sh.id).map((x) => ({ ...x, shop: sh.name })));
-        return low.length ? (
-          <div className="restock" role="status">
-            <span className="rs-ico" aria-hidden>🔔</span>
-            <div className="rs-body"><b>Restock soon at your shops</b>
-              <div className="rs-items">{low.slice(0, 4).map((x) => <span key={x.shop + x.sku} className={x.stock === 0 ? 'out' : ''}>{x.shop}: {x.name} · {x.stock === 0 ? 'khatam' : `${x.stock} peti`}</span>)}{low.length > 4 && <span>+{low.length - 4}</span>}</div>
-            </div>
-          </div>
-        ) : null;
-      })()}
       <OrdersBoard />
       <h4>Today's summary</h4>
       <div className="summary-box">
