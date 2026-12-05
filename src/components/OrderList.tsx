@@ -75,10 +75,13 @@ export function OrderList() {
     <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
       <div className="ol-head">
         <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable && !i.off).length}` : ''}{!open && d?.items.length ? <span className="ol-sum"> · {inr(d.orderTotal)}</span> : null}</button>
-        <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
-          <option value="">{t('pick_shop')}…</option>
-          {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
-        </select>
+        {/* After sending, the shop is fixed: show its name plainly instead of a greyed-out picker. */}
+        {sent && !['committed', 'cancelled'].includes(d!.status) ? <span className="ol-shop">{shop?.name}</span> : (
+          <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')}>
+            <option value="">{t('pick_shop')}…</option>
+            {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
+          </select>
+        )}
         <button className={`ol-fold ${open ? '' : 'up'}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse order list' : 'Open order list'} title={open ? 'Collapse' : 'Open'}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
         </button>
@@ -91,13 +94,14 @@ export function OrderList() {
               {d.items.map((i) => (
                 <li key={i.sku} className={i.unavailable ? 'struck' : i.off ? 'off' : ''}>
                   <label className="ol-tick">
-                    <input type="checkbox" checked={!i.unavailable && !i.off} disabled={!!i.unavailable || !editable} onChange={(e) => tick(i.sku, e.target.checked)} aria-label={`${i.name}`} />
+                    {editable && !i.unavailable ? <input type="checkbox" checked={!i.off} onChange={(e) => tick(i.sku, e.target.checked)} aria-label={`${i.name}`} />
+                      : <span className={`ol-mark ${i.unavailable || i.off ? 'no' : 'yes'}`} aria-hidden>{i.unavailable || i.off ? '✕' : '✓'}</span>}
                     <span className="ol-name">{i.name}{i.unavailable && <em className="cant"> · {t('not_available')}</em>}</span>
                   </label>
                   <span className="ol-qty">
-                    <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable || !!i.off || i.qty <= 1}>−</button>
+                    {(editable || d.status === 'awaiting_shopkeeper') && <button onClick={() => setQty(i.sku, i.qty - 1)} aria-label="−" disabled={!!i.unavailable || !!i.off || i.qty <= 1}>−</button>}
                     {i.askedQty != null && <s className="muted small">{i.askedQty}</s>}<b>{i.qty}</b><small className="unit">{i.unit === 'packet' ? 'pkt' : 'peti'}</small>
-                    <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable || !!i.off}>+</button>
+                    {(editable || d.status === 'awaiting_shopkeeper') && <button onClick={() => setQty(i.sku, i.qty + 1)} aria-label="+" disabled={!!i.unavailable || !!i.off}>+</button>}
                   </span>
                   <span className="ol-amt">{inr(i.amount)}</span>
                 </li>
