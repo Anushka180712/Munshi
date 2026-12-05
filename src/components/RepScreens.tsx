@@ -1,7 +1,7 @@
 // Rep's shop screens: my linked shops, and finding new shops by area / name / item on a free map.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, store, inr } from '../backend/store';
-import { orderPay, payShop, shopUpiLink, repFinalApprove, rejectShopChanges, upiLink, createShop, requestLink, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
+import { orderPay, payShop, shopUpiLink, repFinalApprove, rejectShopChanges, upiLink, createShop, requestLink, shopsByPhone, removeLink, reorderSuggestions, distanceM, shopSells, seedDemoShopsAround, here } from '../backend/api';
 import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
@@ -117,7 +117,7 @@ function FindShops() {
   const shops = useStore((s) => s.shops);
   const links = useStore((s) => s.links);
   const products = useStore((s) => s.products);
-  const [mode, setMode] = useState<'area' | 'name' | 'item'>('area');
+  const [mode, setMode] = useState<'area' | 'name' | 'item' | 'phone'>('area');
   const [q, setQ] = useState('');
   const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => { const g = store.get().myGps; return g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng }; });
   const gpsSaved = useStore((s) => s.myGps);
@@ -132,18 +132,21 @@ function FindShops() {
   const statusOf = (id: string) => links.find((l) => l.repId === rep && l.shopId === id)?.status;
   const sku = mode === 'item' && q.trim() ? products.find((p) => `${p.name} ${p.aliases.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))?.sku : undefined;
 
+  const byPhone = mode === 'phone' ? shopsByPhone(q).map((x) => x.id) : [];
+  const phoneDigits = q.replace(/\D/g, '').slice(-10);
   const results = useMemo(() => {
     const qq = q.trim().toLowerCase();
     return shops
       .map((sh) => ({ sh, km: distanceM(center, sh.gps) / 1000, st: statusOf(sh.id) }))
       .filter(({ sh, km }) =>
-        mode === 'name' ? !qq || `${sh.name} ${sh.owner}`.toLowerCase().includes(qq)
+        mode === 'phone' ? byPhone.includes(sh.id)
+        : mode === 'name' ? !qq || `${sh.name} ${sh.owner}`.toLowerCase().includes(qq)
         : mode === 'item' ? !qq || (!!sku && shopSells(sh, sku))
         : km < 4 || (!!qq && sh.area.toLowerCase().includes(qq))
       )
       .sort((a, b) => a.km - b.km)
       .slice(0, 40);
-  }, [shops, links, center, mode, q, sku]);
+  }, [shops, links, center, mode, q, sku, byPhone.join()]);
 
   // Area: move the map to what was typed (shops' own areas first, else the free map search).
   useEffect(() => {
@@ -179,30 +182,31 @@ function FindShops() {
   return (
     <>
       <div className="filters">
-        {(['area', 'name', 'item'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setQ(''); }}>{t(m === 'area' ? 'by_area' : m === 'name' ? 'by_name' : 'by_item')}</button>)}
+        {(['area', 'name', 'phone', 'item'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setQ(''); }}>{t(m === 'area' ? 'by_area' : m === 'name' ? 'by_name' : m === 'phone' ? 'by_number' : 'by_item')}</button>)}
         <button onClick={nearMe} disabled={busy}>📍 {t('near_me')}</button>
       </div>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); search(); }}>
-        <input className="search" list={mode === 'item' ? 'munshi-products' : undefined} placeholder={t(mode === 'area' ? 'area_hint' : mode === 'name' ? 'name_hint' : 'item_hint')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" inputMode={mode === 'phone' ? 'tel' : undefined} list={mode === 'item' ? 'munshi-products' : undefined} placeholder={t(mode === 'area' ? 'area_hint' : mode === 'name' ? 'name_hint' : mode === 'phone' ? 'phone_search_hint' : 'item_hint')} value={q} onChange={(e) => setQ(e.target.value)} />
         {mode === 'area' && <button className="btn-a" disabled={busy}>{busy ? '…' : t('search')}</button>}
         <datalist id="munshi-products">{products.map((p) => <option key={p.sku} value={p.name} />)}</datalist>
       </form>
-      <MapView center={center} pins={pins} onPick={fixing ? (p) => saveMe(p, true) : undefined} onPin={(id) => { setSel(id); document.getElementById('shop-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} height={210} />
-      <div className="loc-bar">
+      {mode !== 'phone' && <MapView center={center} pins={pins} onPick={fixing ? (p) => saveMe(p, true) : undefined} onPin={(id) => { setSel(id); document.getElementById('shop-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} height={210} />}
+      {mode !== 'phone' && <><div className="loc-bar">
         {fixing ? <span>👆 {t('tap_map_me')}</span>
           : me ? <span>🔵 {t('your_loc')}: {me.manual ? t('set_by_hand') : me.acc ? `±${me.acc} m` : ''}</span>
           : <span className="warn">⚠️ {t('no_loc')}</span>}
         {fixing ? <button className="link" onClick={() => setFixing(false)}>✓ {t('done')}</button>
           : <><button className="link" onClick={nearMe} disabled={busy}>{busy ? '…' : t('refresh')}</button> · <button className="link" onClick={() => setFixing(true)}>{t('fix_on_map')}</button></>}
       </div>
-      <div className="map-legend"><i className="lg linked" /> {t('linked')} <i className="lg pending" /> {t('request_sent')} <i className="lg other" /> Munshi</div>
+      <div className="map-legend"><i className="lg linked" /> {t('linked')} <i className="lg pending" /> {t('request_sent')} <i className="lg other" /> Munshi</div></>}
       {msg && <div className="note">{msg}</div>}
-      {!results.length && <div className="empty-card">{t('no_shops_here')}</div>}
+      {mode === 'phone' && phoneDigits.length < 4 && <div className="note">{t('phone_search_help')}</div>}
+      {!results.length && !(mode === 'phone' && phoneDigits.length < 4) && <div className="empty-card">{mode === 'phone' && phoneDigits.length === 10 ? <>{t('phone_not_found')} <button className="link" onClick={() => setInvite(true)}>{t('invite')} →</button></> : t('no_shops_here')}</div>}
       <ul className="shop-list">
         {results.map(({ sh, km, st }) => (
           <li key={sh.id} id={'shop-' + sh.id} className={`shop-card compact ${sel === sh.id ? 'sel' : ''}`}>
             <div className="sc-top">
-              <div><b>{sh.name}</b><span>{sh.owner} · {sh.area} · {km.toFixed(1)} {t('km_away')}</span></div>
+              <div><b>{sh.name}</b><span>{sh.owner} · {sh.area} · {km.toFixed(1)} {t('km_away')}{mode === 'phone' && sh.phone ? ` · 📞 ${sh.phone}` : ''}</span></div>
               {st === 'connected' ? <span className="chip-l connected">✓ {t('linked')}</span>
                 : st === 'pending' ? <span className="chip-l pending">{t('request_sent')}</span>
                 : st === 'blocked' ? <span className="chip-l blocked">{t('blocked')}</span>
@@ -212,17 +216,20 @@ function FindShops() {
         ))}
       </ul>
       <button className="link small" onClick={() => setInvite(!invite)}>📞 {t('not_on_munshi')}</button>
-      {invite && <Invite at={center} onDone={(m) => { setMsg(m); setInvite(false); }} />}
+      {invite && <Invite at={center} phone0={mode === 'phone' ? phoneDigits : ''} onDone={(m) => { setMsg(m); setInvite(false); }} />}
     </>
   );
 }
 
-function Invite({ at, onDone }: { at: { lat: number; lng: number }; onDone: (m: string) => void }) {
+function Invite({ at, phone0 = '', onDone }: { at: { lat: number; lng: number }; phone0?: string; onDone: (m: string) => void }) {
   const t = useT();
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(phone0);
   const go = () => {
     const p = phone.replace(/\D/g, '').slice(-10);
+    // Already on Munshi with this number: send the request to that shop instead of making a copy.
+    const have = p.length === 10 ? shopsByPhone(p)[0] : undefined;
+    if (have) { const r = requestLink(repIdOf(), have.id); onDone(r.ok ? `✓ ${have.name}: ${r.status === 'connected' ? t('linked') : t('request_sent')}` : r.error!); return; }
     if (p.length !== 10 || !name.trim()) return;
     const sh = createShop({ name, phone: p, gps: at, source: 'phone', addedBy: repIdOf() });
     requestLink(repIdOf(), sh.id);

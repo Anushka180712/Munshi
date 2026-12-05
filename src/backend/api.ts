@@ -1,7 +1,7 @@
 // Backend operations (books live in the synced store). Each one is what a production API would do,
 // with the same guards a production system needs (no commit without a verified two-sided yes).
 import { store, log, metric, inr, notifyRep, currentRepId, linkOf, type Draft, type LineItem, type SpecialReq, type Confirmation, type State } from './store';
-import type { Link } from './seed';
+import type { Link, Shop } from './seed';
 import { LOCATIONS, NETWORKS, DEPOT } from './seed';
 import { brand } from '../../brand.config';
 
@@ -47,8 +47,26 @@ export function formatDate(iso: string) {
 }
 
 // ───────────────────────── find_shop ─────────────────────────
+const digits = (x?: string) => (x || '').replace(/\D/g, '').slice(-10);
+/** Shops whose own number, or their shopkeeper's login number, matches. Partial numbers (4+ digits) match anywhere. */
+export function shopsByPhone(num: string) {
+  const s = store.get();
+  const q = (num || '').replace(/\D/g, '');
+  const want = q.length > 10 ? q.slice(-10) : q;
+  if (want.length < 4) return [];
+  const nums = (sh: Shop) => [digits(sh.phone), ...s.users.filter((u) => u.role === 'shop' && u.shopId === sh.id).map((u) => digits(u.phone))];
+  return s.shops.filter((sh) => nums(sh).some((n) => n && (want.length === 10 ? n === want : n.includes(want))));
+}
+
 export function findShop(query: string) {
   const s = store.get();
+  if ((query.match(/\d/g) || []).length >= 10) {
+    const hit = shopsByPhone(query);
+    const rep0 = currentRepId();
+    if (!hit.length) return { found: false, by_phone: true, message: `No shop with number ${digits(query)} on Munshi. Say so and offer to invite it from Shops → Find shops → Number.` };
+    const sh = hit[0];
+    return { found: true, by_phone: true, shop_id: sh.id, name: sh.name, owner: sh.owner, area: sh.area, link: linkOf(rep0, sh.id)?.status || 'not_linked' };
+  }
   const loc = store.get().myGps ?? here();
   const rep = currentRepId();
   const linked = (id: string) => linkOf(rep, id)?.status === 'connected';

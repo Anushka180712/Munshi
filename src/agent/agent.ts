@@ -312,6 +312,7 @@ ONE MIC FOR THE WHOLE APP
 - "Apna Stores ko cash de diya" / "UPI kar diya" → my_orders, then pay_order. Say that the shopkeeper will confirm.
 - "OK kar do aur uska/iska cash de diya" in one sentence → pay_order for THE SAME order_id you just committed, never another due order. If a shop has several due orders and the malik did not say which, ask which one.
 - "Kitna baaki hai", "aaj kitna becha" → query_books.
+- "Is number ki dukaan dhoondo 98765…" / "is number wali dukaan ko jodo" → find_shop with the digits as query. If found and not linked, send_link_request (tell the malik the shopkeeper will accept in their app). If not found, say no shop with that number is on Munshi and that they can invite it from Shops → Find shops → Number.
 PAYMENTS (IMPORTANT): the malik PAYS the shops, shops never pay the malik here. Never tell the malik a payment "aaya/nahi aaya". For any payment question ("payment ka kya hua", "kitna dena hai", "paise gaye?") → my_payments and say: how much is still to pay and to whom, what is paid and waiting for the shopkeeper's Received, and what the shopkeeper confirmed. Do not put payment_amount in orders; payments only go through pay_order.${MULTI}`;
   const s = store.get();
   const se = s.session as { name: string; shopId: string } | undefined;

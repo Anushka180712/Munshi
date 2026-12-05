@@ -50,7 +50,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
   const writing = drafts.filter((d) => d.status === 'draft' && d.items.length && Date.now() - d.updatedAt < 30 * 60_000);
   const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper' && d.wa);
   const recent = [...drafts].reverse().filter((d) => d.wa && d.status !== 'awaiting_shopkeeper').slice(0, 4);
-  const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Rep';
+  const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Malik';
 
   if (!shop) return null;
   return (
@@ -91,9 +91,9 @@ function LinkRequest({ linkId, shopId }: { linkId: string; shopId: string }) {
   const km = l.from ? distanceM(l.from, shop.gps) / 1000 : null;
   return (
     <div className="card connect">
-      <div className="card-h"><Icon name="user" size={16} /> <b>{rep?.name || 'Rep'}</b>&nbsp;{t('wants_link')}</div>
+      <div className="card-h"><Icon name="user" size={16} /> <b>{rep?.name || 'Malik'}</b>&nbsp;{t('wants_link')}</div>
       <ul className="req-facts">
-        <li>🏢 {owner ? `${owner.company || owner.name} (${owner.name})` : t('no_team')}</li>
+        <li>🏢 {rep?.role === 'owner' ? `${rep.company || rep.name} · Malik` : owner ? `${owner.company || owner.name} (${owner.name})` : t('no_team')}</li>
         {rep?.phone && <li>📞 <a href={`tel:+91${rep.phone}`}>+91 {rep.phone.slice(0, 5)} {rep.phone.slice(5)}</a></li>}
         {!rep?.phone && rep?.email && <li>✉️ {rep.email}</li>}
         {l.from && km != null && (
@@ -392,7 +392,7 @@ function ShopVoice({ shopId }: { shopId: string }) {
   const users = useStore((s) => s.users);
   const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
   const reqs = useStore((s) => s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep'));
-  const who = (id?: string) => users.find((u) => u.id === id)?.name || 'Rep';
+  const who = (id?: string) => users.find((u) => u.id === id)?.name || 'Malik';
   const items = [
     ...claims.map((c) => ({ id: c.id, label: `payment ${inr(c.amount)} ${c.mode} from ${c.by === 'malik' ? 'malik' : who(c.repId)}` })),
     ...reqs.map((l) => ({ id: l.id, label: `link request from rep ${who(l.repId)}` })),
@@ -567,7 +567,7 @@ export function MyReps({ shopId }: { shopId: string }) {
       <ul className="rep-links">
         {on.map((l) => { const { r, m } = who(l.repId); return (
           <li key={l.id}>
-            <div><b>{r?.name || 'Rep'}</b><span className="muted small">{r?.phone ? ` · ${r.phone}` : ''}{m ? ` · ${m.company || m.name}` : ''}</span></div>
+            <div><b>{r?.name || 'Malik'}</b><span className="muted small">{r?.phone ? ` · ${r.phone}` : ''}{m ? ` · ${m.company || m.name}` : ''}</span></div>
             <span className="row-btns">
               <button className="link small" onClick={() => { if (confirm(`${t('remove')} ${r?.name}?`)) removeLink(l.id); }}>{t('remove')}</button>
               <button className="link small danger" onClick={() => { if (confirm(`${t('block')} ${r?.name}?`)) respondLink(l.id, 'blocked'); }}>{t('block')}</button>
@@ -631,7 +631,7 @@ export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }
   const by: 'rep' | 'malik' = who === 'owner' ? 'malik' : 'rep';
   if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid_shop_ok')} · {inr(amt)}</div>;
   if (status === 'claimed') {
-    const payer = payment!.by === 'malik' ? 'Malik' : users.find((u) => u.id === payment!.repId)?.name || 'Rep';
+    const payer = payment!.by === 'malik' ? 'Malik' : users.find((u) => u.id === payment!.repId)?.name || 'Malik';
     return who === 'shop' ? (
       <div className="pay-line claimed" onClick={stop}>💰 <b>{payer}</b> {t('paid_by')} <b>{inr(amt)}</b> {payment!.mode.toUpperCase()} · {t('received_q')}</div>
     ) : <div className="pay-line claimed" onClick={stop}>⏳ {t('wait_shop_ok')} · {inr(amt)}</div>;
