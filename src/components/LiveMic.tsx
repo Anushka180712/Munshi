@@ -44,13 +44,11 @@ export function LiveMic({ shopId, children }: { shopId?: string; children?: Reac
           {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
         </div>
       )}
-      {(on || muted) && (
-        <button className={`mute-btn ${muted ? 'on' : ''}`} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? 'Unmute Munshi' : 'Mute Munshi'} title={muted ? 'Muted · tap to hear Munshi' : 'Mute Munshi'}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" />{muted ? <path d="M22 9l-6 6M16 9l6 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}</svg>
-        </button>
-      )}
-      <button className="live-mic-btn" onClick={toggle} aria-pressed={on} aria-label={on ? 'Stop Munshi' : 'Talk to Munshi'}>
-        {st.status === 'connecting' ? '…' : <Icon name={on ? 'x' : 'mic'} size={22} />}
+      {/* One button. When Munshi is muted it shows a muted speaker; a tap unmutes and it is the normal mic button again. */}
+      <button className={`live-mic-btn ${muted ? 'is-muted' : ''}`} onClick={muted ? () => setMuted(false) : toggle} aria-pressed={on} aria-label={muted ? 'Unmute Munshi' : on ? 'Stop Munshi' : 'Talk to Munshi'} title={muted ? 'Muted · tap to hear Munshi again' : undefined}>
+        {muted ? (
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" /><path d="M22 9l-6 6M16 9l6 6" /></svg>
+        ) : st.status === 'connecting' ? '…' : <Icon name={on ? 'x' : 'mic'} size={22} />}
       </button>
     </div>
   );
