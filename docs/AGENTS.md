@@ -35,7 +35,7 @@ Built per session from the logged-in malik, their company and their linked shops
 
 A floating mic (`src/components/LiveMic.tsx`) sits on every screen of both apps. The same Gemini Live session keeps running when the tab changes. `instructionFor()` and `toolsFor()` in `agent.ts` pick the instructions and tools by role.
 
-Extra malik tools: `open_tab` (munshi, orders, shops, khata, me), `my_orders` (needs final OK, at shop, payment due), `pay_order` (cash or UPI). "Chalega" on a changed order calls `commit_entry`; "cancel" calls `cancel_entry`.
+Extra malik tools: `open_tab` (munshi, orders, shops, khata, me), `my_orders` (needs final OK, at shop, payment due), `my_payments` (still to pay, paid and waiting for the shop's Received, confirmed), `pay_order` (cash or UPI). The malik pays shops, so Munshi never tells the malik a payment "came". "Chalega" on a changed order calls `commit_entry`; "cancel" calls `cancel_entry`.
 
 Shopkeeper tools:
 

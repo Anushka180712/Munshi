@@ -229,6 +229,11 @@ const malikExtra = [
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
+    name: 'my_payments',
+    description: 'Money the MALIK owes or has paid to shops: still to pay, paid but waiting for the shopkeeper to say Received, confirmed received, shopkeeper said not received. Use for any payment question from the malik ("payment ka kya hua", "kitna dena hai", "kisko paise diye").',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
     name: 'pay_order',
     description: 'The malik paid a saved order (cash or UPI). The shopkeeper then says Received / Not received. If the malik says "uska/iska" right after OK-ing an order, use that same order_id.',
     parameters: { type: 'OBJECT', properties: { order_id: S('Order id from my_orders'), mode: { type: 'STRING', enum: ['cash', 'upi'] } }, required: ['order_id', 'mode'] },
@@ -306,7 +311,8 @@ ONE MIC FOR THE WHOLE APP
 - "Apna Stores wala chalega / OK kar do" for an order the shopkeeper changed → my_orders, then commit_entry with that order_id. "Cancel kar do" → cancel_entry.
 - "Apna Stores ko cash de diya" / "UPI kar diya" → my_orders, then pay_order. Say that the shopkeeper will confirm.
 - "OK kar do aur uska/iska cash de diya" in one sentence → pay_order for THE SAME order_id you just committed, never another due order. If a shop has several due orders and the malik did not say which, ask which one.
-- "Kitna baaki hai", "aaj kitna becha" → query_books.${MULTI}`;
+- "Kitna baaki hai", "aaj kitna becha" → query_books.
+PAYMENTS (IMPORTANT): the malik PAYS the shops, shops never pay the malik here. Never tell the malik a payment "aaya/nahi aaya". For any payment question ("payment ka kya hua", "kitna dena hai", "paise gaye?") → my_payments and say: how much is still to pay and to whom, what is paid and waiting for the shopkeeper's Received, and what the shopkeeper confirmed. Do not put payment_amount in orders; payments only go through pay_order.${MULTI}`;
   const s = store.get();
   const se = s.session as { name: string; shopId: string } | undefined;
   const shop = s.shops.find((x) => x.id === se?.shopId);
@@ -351,6 +357,16 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
       at_shop: mine.filter((d) => d.status === 'awaiting_shopkeeper').map((d) => ({ order_id: d.id, shop: shopName(d.shopId), total: d.orderTotal })),
       payment_due: mine.filter((d) => d.status === 'committed' && ['unpaid', 'rejected'].includes(api.orderPay(d).status)).map((d) => ({ order_id: d.id, shop: shopName(d.shopId), due: api.orderPay(d).due, shop_said_not_received: api.orderPay(d).status === 'rejected' })),
     };
+  }
+  if (name === 'my_payments' && role() !== 'shop') {
+    const me = currentUserId();
+    const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name;
+    const done = s.drafts.filter((d) => d.repId === me && d.status === 'committed');
+    const by = (st: string) => done.filter((d) => api.orderPay(d).status === st).map((d) => ({ order_id: d.id, shop: shopName(d.shopId), amount: api.orderPay(d).due || d.orderTotal }));
+    const sum = (a: { amount: number }[]) => a.reduce((t, x) => t + (x.amount || 0), 0);
+    const toPay = by('unpaid'), waiting = by('claimed'), received = by('received'), notReceived = by('rejected');
+    return { you_still_have_to_pay: toPay, total_to_pay: sum(toPay), paid_waiting_for_shop_ok: waiting, shop_confirmed_received: received, shop_said_not_received: notReceived,
+      note: 'The malik PAYS shops. Never say a payment "came" or "aaya" to the malik.' };
   }
   if (name === 'pay_order') { const r = api.payOrder(String(args.order_id), args.mode === 'upi' ? 'upi' : 'cash', 'malik'); return r.ok ? { ...r, say: 'Paid. The shopkeeper will confirm Received.' } : r; }
   if (role() !== 'shop') return undefined;
