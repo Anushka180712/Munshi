@@ -134,7 +134,7 @@ export const DEMO_USERS: User[] = [
   ...DEMO_SHOPS.map((sh): User => ({ id: 'U-' + sh.id, role: 'shop', name: sh.owner, phone: sh.phone, shopId: sh.id, createdAt: DEMO_AT, updatedAt: DEMO_AT })),
 ];
 /** Apna Stores and Sharma Kirana are already linked; Jain Traders is not, to try "Find shops by number". */
-export const DEMO_LINKS: Link[] = ([['U-B1', 'SH-D1'], ['U-B1', 'SH-D2'], ['U-B2', 'SH-D2'], ['U-B2', 'SH-D3']] as const).map(([repId, shopId]) => ({ id: `${repId}~${shopId}`, repId, shopId, status: 'connected' as const, requestedBy: 'rep' as const, at: DEMO_AT, updatedAt: DEMO_AT }));
+export const DEMO_LINKS: Link[] = ([['U-B1', 'SH-D1'], ['U-B1', 'SH-D2'], ['U-B2', 'SH-D1'], ['U-B2', 'SH-D2'], ['U-B2', 'SH-D3']] as const).map(([repId, shopId]) => ({ id: `${repId}~${shopId}`, repId, shopId, status: 'connected' as const, requestedBy: 'rep' as const, at: DEMO_AT, updatedAt: DEMO_AT }));
 /** Mehta ji starts with a few orders: [id, shop, items (sku, peti), status, days ago, cash paid]. */
 export const DEMO_ORDERS: [string, string, [string, number][], 'committed' | 'awaiting_shopkeeper', number, number][] = [
   ['ENT-D101', 'SH-D2', [['BIS-PG50', 3], ['BIS-GD100', 1]], 'committed', 1, 0],
