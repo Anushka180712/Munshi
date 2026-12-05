@@ -178,7 +178,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
     else switch (name) {
       case 'find_shop': result = api.findShop(String(args.query || '')); break;
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
-      case 'prepare_entry': result = api.prepareEntry(args); break;
+      case 'prepare_entry': result = api.prepareEntry(args); if (role() !== 'shop' && (result as any)?.ok !== false) store.set((st) => { st.navTab = 'munshi'; }); break;
       case 'request_owner_approval': result = api.requestOwnerApproval(args.draft_id, args.reason); break;
       case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); if ((result as any).ok) live.stopSoon(); break;
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
