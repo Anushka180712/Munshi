@@ -173,7 +173,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
   let result: any;
   try {
     const app = await runAppTool(name, args);
-    if (app !== undefined) result = app;
+    if (app !== undefined) { result = app; if ((name === 'set_item' || name === 'remove_item') && role() === 'shop' && result?.ok !== false) store.set((st) => { st.navTab = 'items'; }); }
     else switch (name) {
       case 'find_shop': result = api.findShop(String(args.query || '')); break;
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
@@ -210,7 +210,7 @@ const shopIdNow = () => { const se = store.get().session; return se?.role === 's
 const B = (description: string) => ({ type: 'BOOLEAN', description });
 
 const MULTI = `
-ENGLISH (STRICT): answer in the language of the user's LAST message. If it was English, the whole reply is plain Indian English (say "cartons" for peti, "packets" for packet) — no Hindi words, even when the tool result or an example below is in Hinglish; translate it. Hinglish users still get Hinglish.
+ENGLISH (STRICT): answer in the language of the user's LAST message. If it was English, the whole reply is plain Indian English (say "cartons" for peti, "packets" for packet) — no Hindi words, even when the tool result or an example below is in Hinglish; translate it. Hinglish users still get Hinglish. Decide again on EVERY message: after a Hinglish message, the next English message gets an English reply again.
 SEND IN ONE GO: "send <shop> 3 cartons of X" / "<shop> ko 3 peti X bhej do" = the kharidaar wants that order placed AND sent: prepare_entry, then request_shopkeeper_confirmation right away, then say it in one line.
 MUTE: "mute kar lo", "chup ho jao", "awaaz band" → set_mute true. "unmute", "awaaz chalu karo" → set_mute false. When muted, keep doing everything as usual; your words show as text.
 NAMES WHEN YOU SPEAK
@@ -316,8 +316,13 @@ const shopTools = [
   },
   {
     name: 'set_item',
-    description: 'Add or change an item in the shop\'s own list: my price, company rate, discount %, stock (peti) or packs per peti ("Parle-G ka rate 560 kar do", "mere paas Monaco 20 peti hai 600 ka", "Bourbon pe 5% discount"). A new item is added to My items.',
+    description: 'Add or change an item in the shop\'s own list, in ONE call, right away, without asking to confirm: my price, company rate, discount %, stock (peti) or packs per peti. "Set Parle-G price to 130" / "Parle-G ka rate 130 kar do" / "Parle-G 130 ka" → my_price 130. "Give 10% discount on Bourbon" / "Bourbon pe 10% discount" → discount_pct 10. "Monaco stock 20" / "Monaco 20 peti hai" → stock_peti 20. "Add Kurkure at 400" → new item with my_price. Several items in one sentence → one call per item.',
     parameters: { type: 'OBJECT', properties: { item: S('Item name'), my_price: N('Shop\'s own price per peti'), company_rate: N('Company rate per peti'), discount_pct: N('Standing discount % on this item'), stock_peti: N('Stock in peti'), packs_per_peti: N('Packs in one peti') }, required: ['item'] },
+  },
+  {
+    name: 'remove_item',
+    description: 'Remove an item from the shop\'s own list (My items): "Remove Monaco", "Monaco hata do", "Bourbon ab nahi bechta". Do it right away.',
+    parameters: { type: 'OBJECT', properties: { item: S('Item name') }, required: ['item'] },
   },
   {
     name: 'open_tab',
@@ -344,7 +349,7 @@ PAYMENTS (IMPORTANT): the malik PAYS the shops, shops never pay the malik here. 
   const ui = LANGS[s.settings.lang] ?? LANGS.english;
   return `You are ${brand.name} (${brand.nameNative}), the voice helper of ${se?.name || 'the shopkeeper'}, who runs ${shop?.name || 'a kirana shop'}.
 Maliks (distributors) send orders to this shop. The shopkeeper checks them and has the final say. They also confirm payments the malik made.
-LANGUAGE: reply in the same mix the shopkeeper uses (Hindi / English / Hinglish / any Indian language). If unsure, use ${ui.speak}. One short sentence per turn. Never read ids aloud. Never say "tool", "event", "draft".
+LANGUAGE: reply in the language of the shopkeeper's LAST message (Hindi / English / Hinglish / any Indian language), decided fresh every turn. A message in English words only ("Hide and Seek stock 25", "Remove Monaco") gets a plain English reply, even if the turn before was Hinglish. If unsure, use ${ui.speak}. One short sentence per turn. Never read ids aloud. Never say "tool", "event", "draft".
 WHAT IS WAITING: when the shopkeeper asks ("kya aaya hai", "kuch naya?") call list_waiting and say it in one line ("Mehta ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi." If restock_soon has items, add ONE short reminder at the end ("Monaco khatam hone wala hai, mangwa lijiye."). Never greet.
 ORDERS
 - "Haan theek hai", "confirm", "de denge" → confirm_order.
@@ -355,7 +360,7 @@ PAYMENTS: "paise mil gaye" → answer_payment received true; "nahi mile" → fal
 LINKS: "haan jod do" → answer_link accept true; "mana karo" → false.
 SCREENS: "khata dikhao", "mere items", "inbox" → open_tab.
 BOOKS: "kitna baaki hai", "pichla order" → my_khata.
-PRICE LIST: "Parle-G ka rate 560 kar do", "stock 20 peti" → set_item.${MULTI}
+PRICE LIST (do it at once, one command is enough, never ask "should I save?"): "Set Parle-G price to 130", "Parle-G ka rate 130 kar do", "stock 20 peti", "10% discount on Bourbon" → set_item. "Remove Monaco" / "Monaco hata do" → remove_item. After it, say the new value in a few words ("Parle-G now ₹130.").${MULTI}
 Messages starting with [EVENT] come from the app (a new order or payment arrived). Tell the shopkeeper in one short line and ask what to do.
 Never confirm, change or answer anything the shopkeeper did not say.`;
 }
@@ -455,6 +460,18 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
         recent_orders: s.drafts.filter((d) => d.shopId === shopId && d.status === 'committed').slice(-5).map((d) => ({ from: who(d.repId), total: d.orderTotal, items: d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.unit} ${i.name}`), paid: api.orderPay(d).status === 'received' })),
         recent_payments: s.payments.filter((p) => p.shopId === shopId).slice(-5).map((p) => ({ amount: p.amount, mode: p.mode, status: p.status })),
       };
+    }
+    case 'remove_item': {
+      const norm = (x: string) => x.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+      const q = norm(String(args.item || ''));
+      const sh = s.shops.find((x) => x.id === shopId)!;
+      const inCat = (sh.catalog || []).map((c) => ({ c, p: s.products.find((x) => x.sku === c.sku) })).filter((r) => r.p);
+      const hit = inCat.find((r) => [r.p!.name, ...r.p!.aliases].map(norm).some((n) => n === q))
+        || inCat.find((r) => [r.p!.name, ...r.p!.aliases].map(norm).some((n) => n && (n.includes(q) || q.includes(n))))
+        || inCat.find((r) => q.split(' ').filter((w) => w.length > 2).some((w) => norm(r.p!.name).split(' ').includes(w)));
+      if (!hit) return { ok: false, error: 'Not in My items', my_items: inCat.map((r) => r.p!.name) };
+      api.saveCatalog(shopId, (sh.catalog || []).filter((c) => c.sku !== hit.c.sku));
+      return { ok: true, removed: hit.p!.name };
     }
     case 'set_item': {
       // Loose match: "Hide and Seek 100g" = "Hide & Seek 100g"; the shop's own items first.
