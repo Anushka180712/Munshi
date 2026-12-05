@@ -242,6 +242,14 @@ if (typeof window !== 'undefined' && SLOT) {
   if (u && !sessionStorage.getItem(flag)) {
     sessionStorage.setItem(flag, '1');
     state.session = u.role === 'shop' ? { role: 'shop', userId: u.id, shopId: u.shopId!, name: u.name } : { role: 'owner', userId: u.id, name: u.name };
+    // A short earlier chat, so the Munshi tab does not open empty on the demo page.
+    if (!state.transcript.length) {
+      const t0 = Date.now() - 3600_000;
+      const lines: [State['transcript'][number]['who'], string][] = u.role === 'shop'
+        ? [['rep', "What's new today?"], ['munshi', 'Mehta ji paid ₹2,380 in cash for the Hide & Seek order. Please confirm it. Monaco 75g is out of stock, time to restock.']]
+        : [['rep', 'How much do I owe each shop?'], ['munshi', 'You owe Sharma Kirana ₹2,610 and Jain Traders ₹4,800. Apna Stores still has to confirm your ₹2,380 cash.']];
+      state.transcript = lines.map(([who, text], i) => ({ id: 'demo-chat-' + i, who, text, at: t0 + i * 4000, final: true }));
+    }
   }
 }
 const listeners = new Set<() => void>();

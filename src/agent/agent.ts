@@ -84,9 +84,8 @@ export const toolDeclarations = [
         draft_id: S('Pass the existing draft_id when correcting an entry'),
         items: {
           type: 'ARRAY',
-          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' }, rate_per_peti: N('Only if a price per peti was agreed by voice for this order'), discount_pct: N('Only if a % discount was said for this item') }, required: ['sku', 'qty', 'unit'] },
+          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' } }, required: ['sku', 'qty', 'unit'] },
         },
-        discount_pct: N('Only if a % discount was said for the whole order ("sab pe 5% kam")'),
         payment_amount: N('Money received now in rupees (0 if none)'),
         payment_mode: { type: 'STRING', enum: ['cash', 'upi', 'cheque', 'none'] },
         next_visit_date: S('ISO date YYYY-MM-DD of next visit, if mentioned'),
@@ -178,7 +177,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
     else switch (name) {
       case 'find_shop': result = api.findShop(String(args.query || '')); break;
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
-      case 'prepare_entry': result = api.prepareEntry(args); if (role() !== 'shop' && (result as any)?.ok !== false) store.set((st) => { st.navTab = 'munshi'; }); break;
+      case 'prepare_entry': if (role() !== 'shop') { delete args.discount_pct; (args.items || []).forEach((i: any) => { delete i.discount_pct; delete i.rate_per_peti; }); } result = api.prepareEntry(args); if (role() !== 'shop' && (result as any)?.ok !== false) store.set((st) => { st.navTab = 'munshi'; }); break;
       case 'request_owner_approval': result = api.requestOwnerApproval(args.draft_id, args.reason); break;
       case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); if ((result as any).ok) live.stopSoon(); break;
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
@@ -211,6 +210,8 @@ const shopIdNow = () => { const se = store.get().session; return se?.role === 's
 const B = (description: string) => ({ type: 'BOOLEAN', description });
 
 const MULTI = `
+ENGLISH (STRICT): answer in the language of the user's LAST message. If it was English, the whole reply is plain Indian English (say "cartons" for peti, "packets" for packet) — no Hindi words, even when the tool result or an example below is in Hinglish; translate it. Hinglish users still get Hinglish.
+SEND IN ONE GO: "send <shop> 3 cartons of X" / "<shop> ko 3 peti X bhej do" = the kharidaar wants that order placed AND sent: prepare_entry, then request_shopkeeper_confirmation right away, then say it in one line.
 MUTE: "mute kar lo", "chup ho jao", "awaaz band" → set_mute true. "unmute", "awaaz chalu karo" → set_mute false. When muted, keep doing everything as usual; your words show as text.
 NAMES WHEN YOU SPEAK
 - In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi".
@@ -218,7 +219,7 @@ REMEMBER WHAT WAS SAID
 - Never ask again for something already said in this conversation. "10 packet biscuit" then "Parle-G" means 10 packets of Parle-G: use it, don't ask "kitna?".
 - When listing choices, keep it short and include what you already know ("10 packet: Parle-G ya Hide & Seek?").
 PRICE AND DISCOUNT BY VOICE
-- Business: "Parle-G 550 mein de do" → prepare_entry with rate_per_peti for that item. "5% discount" / "sab pe 5% kam" → discount_pct (item or whole order). Read back the new total.
+- PRICE AND DISCOUNT ARE SET ONLY BY THE SHOP (dukaandaar), from its own rate list. The kharidaar (business) only says items and quantity. If the kharidaar says a price ("550 mein") or a discount ("5% kam"), do NOT change anything and say in one line: "Rate aur discount dukaandaar tay karte hain, unki list ka rate laga diya."
 - Shop: confirming with "550 laga do" or "5% kam karke confirm" → confirm_order with prices / discount_pct. "Mere paas Parle-G 50 peti hai 560 ka, 5% discount" → set_item (stock_peti, my_price, discount_pct). A new item gets added to My items.
 SEVERAL THINGS AT ONCE
 - One sentence can ask for several things ("Apna Stores wala OK karo aur cash de diya", "confirm karo aur paise mil gaye", "khata kholo aur batao kitna baaki hai"). Do ALL of them, one tool call after another, in the order said. Then confirm everything in ONE short line.

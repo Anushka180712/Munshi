@@ -259,13 +259,13 @@ export class LiveSession {
   }
   private appendLine(line: Line, text: string) {
     line.text += text;
-    const shown = cleanTranscript(line.text);
+    const shown = line.who === 'rep' ? fixShopNames(cleanTranscript(line.text)) : cleanTranscript(line.text);
     store.set((s) => { const l = s.transcript.find((x) => x.id === line.id); if (l) l.text = shown; });
   }
   private finalise(who: 'rep' | 'munshi') {
     const line = who === 'rep' ? this.repLine : this.munshiLine;
     if (!line) return;
-    const text = cleanTranscript(line.text);
+    const text = who === 'rep' ? fixShopNames(cleanTranscript(line.text)) : cleanTranscript(line.text);
     // Empty after cleaning (only "<noise>", "{pause}" …): drop the bubble.
     store.set((s) => { if (!text) { s.transcript = s.transcript.filter((x) => x.id !== line.id); return; } const l = s.transcript.find((x) => x.id === line.id); if (l) { l.final = true; l.text = text; } });
     if (text) log(who, text);
@@ -401,6 +401,33 @@ function startContext() {
   const s = store.get();
   const focus = s.shops.find((x) => x.id === s.focusShopId);
   return `\nAT START: Do NOT greet and do not speak first. Wait silently until spoken to.${focus ? ` The shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) is selected in the app; use it unless another is named.` : ''}${s.activeDraftId ? ` The current order list is draft_id ${s.activeDraftId}; keep adding to it.` : ''}`;
+}
+
+/** Speech-to-text often mishears shop names ("Apple Store" for "Apna Stores"). Show the user's own shop name instead:
+ *  a two-word phrase whose second word matches the shop's last word (store/stores, kirana, traders) and whose
+ *  first word starts like the shop's first word, or any of the shop's aliases. */
+export function fixShopNames(t: string) {
+  const s = store.get();
+  const me = s.session?.userId;
+  const mine = new Set(s.links.filter((l) => l.repId === me && l.status === 'connected').map((l) => l.shopId));
+  const shops = s.shops.filter((x) => mine.has(x.id) || x.source === 'demo');
+  let out = t;
+  for (const sh of shops) {
+    const [first, ...rest] = sh.name.split(/\s+/);
+    const lastW = rest[rest.length - 1];
+    if (!first || !lastW) continue;
+    const stem = lastW.toLowerCase().replace(/s$/, '');
+    const re = new RegExp(`\\b(${first.slice(0, 2)}[a-z]{0,5})\\s+(${stem}s?)\\b`, 'gi');
+    out = out.replace(re, (m, w: string) => (w.toLowerCase() === first.toLowerCase() || similar(w, first) ? sh.name : m));
+  }
+  return out;
+}
+function similar(a: string, b: string) {
+  a = a.toLowerCase(); b = b.toLowerCase();
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length] <= Math.max(3, Math.floor(b.length / 2));
 }
 
 /** Speech-to-text sometimes writes markers like "<noise>", "<no speech>", "{pause}", "[inaudible]". Never show them. */
