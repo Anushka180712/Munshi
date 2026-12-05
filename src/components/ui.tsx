@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Draft } from '../backend/store';
-import { store, inr } from '../backend/store';
+import { store, inr, useStore } from '../backend/store';
+import { orderPay } from '../backend/api';
 
 const P = (d: string) => <path d={d} />;
 const paths: Record<string, React.ReactNode> = {
@@ -54,6 +55,7 @@ export const STATUS_LABEL: Record<Draft['status'], string> = {
 
 /** The three-step "Do-taraf haan" progress: rep yes → shopkeeper yes → saved. */
 export function HaanSteps({ d }: { d: Draft }) {
+  useStore((x) => x.payments); // light up the payment steps when money moves
   const malikYes = ['awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
   const repYes = ['owner_approval', 'awaiting_shopkeeper', 'shop_verified', 'confirmed', 'disputed', 'committed'].includes(d.status);
   const shopYes = ['shop_verified', 'confirmed', 'committed'].includes(d.status);
@@ -68,6 +70,15 @@ export function HaanSteps({ d }: { d: Draft }) {
     { label: 'Shop', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
     { label: d.status === 'shop_verified' ? (byMalik ? 'Final OK' : 'Rep: final OK') : 'Saved', done: saved, active: d.status === 'confirmed' || d.status === 'shop_verified' },
   ];
+  // Money after the order is saved: Business pays, then the shop says Received.
+  if (!['cancelled', 'disputed'].includes(d.status)) {
+    const pay = saved ? orderPay(d) : null;
+    const paid = !!pay && (pay.status === 'claimed' || pay.status === 'received');
+    steps.push(
+      { label: 'Paid', done: paid, active: !!pay && pay.status === 'unpaid', bad: pay?.status === 'rejected' },
+      { label: 'Received', done: pay?.status === 'received', active: pay?.status === 'claimed' },
+    );
+  }
   return (
     <div className="haan-steps">
       {steps.map((s, i) => (

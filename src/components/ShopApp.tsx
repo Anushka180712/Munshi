@@ -12,7 +12,7 @@ import { recordClip, wavFromF32, bytesToBase64 } from '../lib/audio';
 import { embed, score, voicedSeconds, mixAtSnr, kiranaNoise, estimateSnr } from '../lib/speaker';
 import { live } from '../lib/live';
 import { useT } from '../strings';
-import { Icon, time, STATUS_KEY } from './ui';
+import { Icon, time, STATUS_KEY, HaanSteps } from './ui';
 
 const ENROL_MS = 5000;
 const REPLY_MS = 3500;
@@ -303,6 +303,7 @@ function OrderRow({ d }: { d: Draft }) {
         <span className="or-chips"><span className={`chip st-${d.status}`}>{t(STATUS_KEY[d.status])}</span><PayChip d={d} side="shop" /></span>
       </div>
       <div className="or-sub">{inr(d.orderTotal)}{d.payment.amount ? ` · paid ${inr(d.payment.amount)}` : ''} · {time(d.updatedAt)}</div>
+      {d.status === 'committed' && <HaanSteps d={d} />}
       <OrderPay d={d} who="shop" />
     </div>
   );
