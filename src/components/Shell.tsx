@@ -139,7 +139,7 @@ export function Login() {
   const [area, setArea] = useState('');
   const [company, setCompany] = useState('');
   const [areaGps, setAreaGps] = useState<{ lat: number; lng: number } | null>(null);
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(true);
   const [otp, setOtp] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const [err, setErr] = useState<{ text: string; switchTo?: 'login' | 'signup' } | null>(null);
@@ -247,7 +247,7 @@ export function Login() {
               <button type="button" className="link small" onClick={() => setDemo(!demo)}>{demo ? '▾' : '▸'} {t('demo_accounts')}</button>
               {demo && (
                 <div className="demo-list">
-                  {users.filter((u) => u.role === role && u.phone).slice(0, 4).map((u) => <button type="button" key={u.id} onClick={() => setId(u.phone!)}>{u.name}</button>)}
+                  {users.filter((u) => u.role === role && u.phone).slice(0, 6).map((u) => { const sh = u.shopId ? store.get().shops.find((x) => x.id === u.shopId) : undefined; return <button type="button" key={u.id} onClick={() => setId(u.phone!)}><b>{sh?.name || u.company || u.name}</b> · {u.phone}</button>; })}
                 </div>
               )}
             </div>

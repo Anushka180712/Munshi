@@ -186,6 +186,10 @@ function load(): State {
       // New products added in an update show up in old saved data too (category filled in for search).
       const have = new Map(s.products.map((p) => [p.sku, p]));
       init.products.forEach((p) => { const o = have.get(p.sku); if (!o) s.products.push(p); else if (!o.category) o.category = p.category; });
+      // The demo business and shops are always there to log in with.
+      DEMO_USERS.forEach((u) => { if (!s.users.some((x) => x.id === u.id)) s.users.push(structuredClone(u)); });
+      DEMO_SHOPS.forEach((sh) => { if (!s.shops.some((x) => x.id === sh.id)) s.shops.push(structuredClone(sh)); });
+      DEMO_LINKS.forEach((l) => { if (!s.links.some((x) => x.id === l.id)) s.links.push(structuredClone(l)); });
       return s;
     }
   } catch {}
