@@ -491,7 +491,7 @@ export async function commitEntry(draftId: string) {
         st.orders.push({ id: ref + '-O', draftId: d.id, shopId: d.shopId, items: supplied, total: d.orderTotal, at: Date.now() });
         bal += d.orderTotal;
         st.ledger.push({ id: ref + '-S', shopId: d.shopId, at: Date.now(), type: 'sale', amount: d.orderTotal, balanceAfter: bal, ref });
-        supplied.forEach((i) => { const p = st.products.find((x) => x.sku === i.sku); if (p) p.stockPeti = Math.round((p.stockPeti - (i.unit === 'packet' ? i.qty / p.packsPerPeti : i.qty)) * 100) / 100; });
+        supplied.forEach((i) => { const p = st.products.find((x) => x.sku === i.sku); if (p) { p.stockPeti = Math.round((p.stockPeti - (i.unit === 'packet' ? i.qty / p.packsPerPeti : i.qty)) * 100) / 100; (p as any).updatedAt = Date.now(); } });
       })
     );
   if (d.payment.amount)
@@ -819,7 +819,7 @@ export function saveCatalog(shopId: string, catalog: { sku: string; rate: number
 
 /** Shopkeeper corrects pack size and stock (in peti) for items. */
 export function saveStock(rows: { sku: string; packsPerPeti: number; stockPeti: number }[]) {
-  store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti * 100) / 100; } }));
+  store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti * 100) / 100; (p as any).updatedAt = Date.now(); } }));
 }
 
 export function pinShop(shopId: string, gps: { lat: number; lng: number }, area?: string) {

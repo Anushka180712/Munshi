@@ -4,6 +4,7 @@ import { useStore, store } from '../backend/store';
 import { live } from '../lib/live';
 import { Icon } from './ui';
 import { OrderList } from './OrderList';
+import { LiveMic } from './LiveMic';
 
 import { LANGS } from '../i18n';
 import { useT } from '../strings';
@@ -161,8 +162,7 @@ export function RepVoice() {
         {transcript.length === 0 && (
           <div className="empty-chat">
             <div className="empty-title">{t('hero')}</div>
-            <p>{t('hint')}</p>
-            <blockquote>“{L.ui.sample}”</blockquote>
+            <p className="muted small">“{L.ui.sample}”</p>
           </div>
         )}
         {transcript.map((l) =>
@@ -178,26 +178,30 @@ export function RepVoice() {
 
       <OrderList />
 
-      <div className="dock">
-        {(offline || offRec) && status !== 'live' && (
-          <button className="btn-a offline-rec" onClick={toggle}>{offRec ? '■ Recording offline note… tap to stop' : '📴 No signal: tap to save a voice note'}</button>
-        )}
-        {needPass && (
-          <form className="pass-row" onSubmit={(e) => { e.preventDefault(); start(); }}>
-            <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Demo passcode" type="password" />
-            <button type="submit">Start</button>
-          </form>
-        )}
-        {err && <div className="err">{err}</div>}
+      {((offline || offRec) && status !== 'live') || needPass || err ? (
+        <div className="voice-notes">
+          {(offline || offRec) && status !== 'live' && (
+            <button className="btn-a offline-rec" onClick={toggle}>{offRec ? '■ Recording offline note… tap to stop' : '📴 No signal: tap to save a voice note'}</button>
+          )}
+          {needPass && (
+            <form className="pass-row" onSubmit={(e) => { e.preventDefault(); start(); }}>
+              <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Demo passcode" type="password" />
+              <button type="submit">Start</button>
+            </form>
+          )}
+          {err && <div className="err">{err}</div>}
+        </div>
+      ) : null}
+      <LiveMic>
         <form className="type-row" onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <button type="button" className="cam" aria-label={t('photo')} title={t('photo')} disabled={photoBusy} onClick={() => fileRef.current?.click()}>
             {photoBusy ? <span className="spinner" /> : <Icon name="camera" size={17} />}
           </button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('type')} aria-label="Type a message to Munshi" />
-          <button type="submit" aria-label="Send"><Icon name="send" size={16} /></button>
+          {text.trim() && <button type="submit" aria-label="Send"><Icon name="send" size={16} /></button>}
         </form>
-      </div>
+      </LiveMic>
     </div>
   );
 }

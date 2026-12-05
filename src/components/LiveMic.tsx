@@ -4,7 +4,7 @@ import { useStore, store } from '../backend/store';
 import { live } from '../lib/live';
 import { Icon } from './ui';
 
-export function LiveMic({ shopId }: { shopId?: string }) {
+export function LiveMic({ shopId, children }: { shopId?: string; children?: React.ReactNode }) {
   const st = useStore((s) => s.live);
   const last = useStore((s) => [...s.transcript].reverse().find((x) => x.who === 'munshi' && x.text)?.text || '');
   const [err, setErr] = useState('');
@@ -37,8 +37,7 @@ export function LiveMic({ shopId }: { shopId?: string }) {
 
   return (
     <div className={`live-mic ${st.status} docked`}>
-      {(
-
+      {children ? <div className="live-mic-slot">{err && <b className="live-mic-err">{err}</b>}{children}</div> : (
         <div className="live-mic-cap" aria-live="polite">
           {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
         </div>

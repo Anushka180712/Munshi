@@ -44,6 +44,7 @@ export function OrderList() {
   const [err, setErr] = useState('');
   const [open0, setOpen] = useState<boolean | null>(null);
   const open = open0 ?? !!d?.items.length;
+  const [adding, setAdding] = useState(false);
   const shopSel = useRef<HTMLSelectElement>(null);
   useEffect(() => { if (!err) return; const tm = setTimeout(() => setErr(''), 3500); return () => clearTimeout(tm); }, [err]);
   const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
@@ -127,7 +128,10 @@ export function OrderList() {
               </div>
             </div>
           )}
-          {(editable || d?.status === 'awaiting_shopkeeper') && (
+          {(editable || d?.status === 'awaiting_shopkeeper') && !adding && !!d?.items.length && (
+            <button className="link small ol-addlink" onClick={() => setAdding(true)}>+ {t('pick_item')}</button>
+          )}
+          {(editable || d?.status === 'awaiting_shopkeeper') && (adding || !d?.items.length) && (
             <div className="ol-add">
               <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('pick_item')}>
                 <option value="">+ {t('pick_item')}</option>

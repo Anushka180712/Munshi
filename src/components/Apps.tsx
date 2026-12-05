@@ -154,7 +154,7 @@ export function OwnerApp({ admin = false }: { admin?: boolean }) {
         {(tab === 'owner' || tab === 'books') && <Console mode="owner" only={tab} />}
         {tab === 'me' && <MeScreen />}
       </main>
-      <LiveMic />
+      {tab !== 'voice' && <LiveMic />}
       <BottomNav
         cur={tab}
         set={setTab}
