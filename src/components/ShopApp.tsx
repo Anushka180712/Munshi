@@ -70,7 +70,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       ))}
 
       {/* One Orders section: new orders to confirm on top, then the recent ones. */}
-      <h3 className="sec-h">{t('orders')}</h3>
+      <h3 className="sec-h">{t('orders')} <span className="h-count">{drafts.filter((d) => d.wa).length}</span>{open.length > 0 && <span className="h-new">{open.length} new</span>}</h3>
       {!open.length && !recent.length && <div className="empty-card">{t('nothing_waiting')}</div>}
       {open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} repName={repName(d.repId)} />)}
       {recent.map((d) => <OrderRow key={d.id} d={d} />)}

@@ -238,7 +238,7 @@ function Books() {
           ))}
         </tbody>
       </table>
-      <h4>All orders</h4>
+      <h4>All orders <span className="h-count">{s.drafts.filter((d) => d.status !== 'draft').length}</span></h4>
       <p className="muted small sec-sub">Every order, also the ones still waiting at the shop.</p>
       {!s.drafts.length && <Empty text="No entries yet." />}
       <table>
@@ -357,7 +357,7 @@ function Owner() {
       <div className="stat-row">
         <Stat label="Sales today" v={inr(sales)} />
         <Stat label="Paid to shops" v={inr(cash)} />
-        {approvals.length ? <Stat label="To approve" v={approvals.length} tone="warn" /> : <Stat label="At shop" v={s.drafts.filter((d) => ['awaiting_shopkeeper', 'shop_verified'].includes(d.status)).length} />}
+        {approvals.length ? <Stat label="To approve" v={approvals.length} tone="warn" /> : <Stat label="Orders today" v={todays.length} />}
       </div>
       <OrdersBoard />
       <h4>Today's summary</h4>
@@ -437,7 +437,7 @@ function OrdersBoard() {
   return (
     <>
       <div className="ob-head">
-        <h4>Orders</h4>
+        <h4>Orders <span className="h-count">{allOrders.length}</span></h4>
         <div className="filters">
           {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).filter(([k]) => k !== 'pending' || count('pending')).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
         </div>
