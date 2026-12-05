@@ -20,7 +20,7 @@ export function Messages({ d }: { d: Draft }) {
       {d.messages.map((m) => (
         <li key={m.id} className={`msg from-${m.from}`}>
           {m.voiceId && <VoicePlay id={m.voiceId} />}
-          <span>{m.from === 'malik' ? <b>Malik: </b> : null}{m.text}</span>
+          <span>{m.from === 'malik' ? <b>Business: </b> : null}{m.text}</span>
           <time>{time(m.at)}</time>
         </li>
       ))}
@@ -146,7 +146,7 @@ export function OrderList() {
             <button className="btn-a ok big" onClick={send}><Icon name="send" size={16} /> {t('send_list')}</button>
           )}
           {d && d.status !== 'draft' && d.status !== 'shop_verified' && (
-            <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}</span><HaanSteps d={d} /></div>
+            <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}</span> <span className="oid">#{d.id.replace(/^ENT-/, '')}</span><HaanSteps d={d} /></div>
           )}
           {d && d.ownerApproval?.reason.startsWith('Over') && !['committed', 'cancelled'].includes(d.status) && (
             <div className="note small">⚠ {d.ownerApproval.status === 'approved' ? t('over_ok') : t('over_wait')}</div>

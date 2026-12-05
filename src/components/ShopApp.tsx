@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
 import { VoiceCmd } from './VoiceCmd';
-import { upiLinkFor, saveStock, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { upiLinkFor, saveStock, addOwnProduct, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -50,7 +50,7 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
   const writing = drafts.filter((d) => d.status === 'draft' && d.items.length && Date.now() - d.updatedAt < 30 * 60_000);
   const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper' && d.wa);
   const recent = [...drafts].reverse().filter((d) => d.wa && d.status !== 'awaiting_shopkeeper').slice(0, 4);
-  const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Malik';
+  const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Business';
 
   if (!shop) return null;
   return (
@@ -386,7 +386,7 @@ function ShopVoice({ shopId }: { shopId: string }) {
   const users = useStore((s) => s.users);
   const claims = useStore((s) => s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed'));
   const reqs = useStore((s) => s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep'));
-  const who = (id?: string) => users.find((u) => u.id === id)?.name || 'Malik';
+  const who = (id?: string) => users.find((u) => u.id === id)?.name || 'Business';
   const items = [
     ...claims.map((c) => ({ id: c.id, label: `payment ${inr(c.amount)} ${c.mode} from ${c.by === 'malik' ? 'malik' : who(c.repId)}` })),
     ...reqs.map((l) => ({ id: l.id, label: `link request from rep ${who(l.repId)}` })),
@@ -425,7 +425,7 @@ function PaidBox({ shopId }: { shopId: string }) {
       <b>💰 {t('pay_check')}</b>
       {claims.map((c) => (
         <div key={c.id} className="claim-row">
-          <span>💰 {c.by === 'malik' ? 'Malik' : users.find((u) => u.id === c.repId)?.name || 'Rep'} · <b>{inr(c.amount)}</b> {c.mode.toUpperCase()}</span>
+          <span>💰 {c.by === 'malik' ? 'Business' : users.find((u) => u.id === c.repId)?.name || 'Rep'} · <b>{inr(c.amount)}</b> {c.mode.toUpperCase()}</span>
           <span className="row-btns">
             <button className="btn-a ok sm" onClick={() => shopAnswerPayment(c.id, true)}>✓ {t('received_btn')}</button>
             <button className="btn-a sm" onClick={() => shopAnswerPayment(c.id, false)}>✕ {t('not_received_btn')}</button>
@@ -499,40 +499,66 @@ export function ShopItems({ shopId }: { shopId: string }) {
   const t = useT();
   const shop = useStore((s) => s.shops.find((x) => x.id === shopId))!;
   const products = useStore((s) => s.products);
-  const [rows, setRows] = useState(() =>
-    products.map((p) => {
-      const c = shop.catalog?.find((x) => x.sku === p.sku);
-      // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
-      return { sku: p.sku, on: !!c || !shop.catalog, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti, packs: p.packsPerPeti, stock: p.stockPeti };
-    })
-  );
+  type Row = { sku: string; rate: number; discountPct: number; listRate: number; packs: number; stock: number };
+  const rowOf = (p: (typeof products)[number], c?: { rate: number; discountPct?: number; listRate?: number }): Row =>
+    // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
+    ({ sku: p.sku, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti, packs: p.packsPerPeti, stock: p.stockPeti });
+  // Only what the shopkeeper added. Nothing is filled in for them.
+  const [rows, setRows] = useState<Row[]>(() => (shop.catalog || []).map((c) => { const p = products.find((x) => x.sku === c.sku); return p ? rowOf(p, c) : null; }).filter(Boolean) as Row[]);
   const [ok, setOk] = useState(false);
   const [base, setBase] = useState(() => JSON.stringify(rows));
-  const changed = rows.filter((r, i) => JSON.stringify(r) !== JSON.stringify(JSON.parse(base)[i])).length;
+  const changed = JSON.stringify(rows) === base ? 0 : Math.max(1, rows.filter((r) => !base.includes(JSON.stringify(r))).length + (JSON.parse(base) as Row[]).filter((b) => !rows.some((r) => r.sku === b.sku)).length);
   const timer = useRef<number>();
+  const [q, setQ] = useState('');
+  const [newRate, setNewRate] = useState('');
+  const [err, setErr] = useState('');
+  const add = () => {
+    setErr('');
+    const name = q.trim();
+    if (!name) return;
+    const hit = products.find((p) => p.name.toLowerCase() === name.toLowerCase()) || products.find((p) => `${p.name} ${p.aliases.join(' ')}`.toLowerCase().includes(name.toLowerCase()));
+    let p = hit;
+    if (!p) {
+      const rate = Math.round(+newRate);
+      if (!rate) { setErr(t('new_item_rate')); return; }
+      p = addOwnProduct(name, rate);
+    }
+    if (rows.some((r) => r.sku === p!.sku)) { setErr(`${p.name}: ${t('already_added')}`); return; }
+    setRows([rowOf(p, newRate ? { rate: Math.round(+newRate) } : undefined), ...rows]);
+    setQ(''); setNewRate('');
+  };
   const save = () => {
     saveStock(rows.map(({ sku, packs, stock }) => ({ sku, packsPerPeti: packs, stockPeti: stock })));
-    saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct, listRate }) => ({ sku, rate, discountPct, ...(listRate !== products.find((p) => p.sku === sku)?.ratePerPeti ? { listRate } : {}) })));
+    saveCatalog(shopId, rows.map(({ sku, rate, discountPct, listRate }) => ({ sku, rate, discountPct, ...(listRate !== products.find((p) => p.sku === sku)?.ratePerPeti ? { listRate } : {}) })));
     setBase(JSON.stringify(rows));
     setOk(true);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOk(false), 1800);
   };
+  const known = !!q.trim() && products.some((p) => p.name.toLowerCase() === q.trim().toLowerCase());
   return (
     <div className="screen pad">
       <h3 className="sec-h">{t('my_items')}</h3>
-      <p className="muted small">{t('final_say')} {t('items_help')}</p>
+      <form className="add-item card" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input list="shop-add-items" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('add_item_hint')} aria-label={t('add_item_hint')} />
+        <datalist id="shop-add-items">{products.filter((p) => !rows.some((r) => r.sku === p.sku)).map((p) => <option key={p.sku} value={p.name} />)}</datalist>
+        {!!q.trim() && !known && <input type="number" inputMode="numeric" min={1} value={newRate} onChange={(e) => setNewRate(e.target.value)} placeholder={t('my_price') + ' ₹'} aria-label={t('my_price')} />}
+        <button className="btn-a ok" disabled={!q.trim()}>+ {t('add')}</button>
+        {err && <div className="err">{err}</div>}
+      </form>
+      {!rows.length && <div className="empty-card">{t('no_items_yet')}</div>}
       <ul className="items">
         {rows.map((r, i) => {
           const p = products.find((x) => x.sku === r.sku)!;
-          const set = (patch: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+          const set = (patch: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           return (
-            <li key={r.sku} className={r.on ? '' : 'off'}>
-              <label className="it-name"><input type="checkbox" checked={r.on} onChange={(e) => set({ on: e.target.checked })} /> <span><b>{p.name}</b>{r.stock === 0 ? <small className="hot">{t('out_of_stock')}</small> : r.stock < 10 ? <small className="warn-t">{t('low_stock')}</small> : null}</span></label>
+            <li key={r.sku}>
+              <button className="it-x" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`${t('remove')} ${p.name}`} title={t('remove')}>✕</button>
+              <div className="it-name"><span><b>{p.name}</b>{r.stock === 0 ? <small className="hot">{t('out_of_stock')}</small> : r.stock < 10 ? <small className="warn-t">{t('low_stock')}</small> : null}</span></div>
               <label className="it-f list-price">{t('per_peti')}<span><input type="number" inputMode="numeric" min={1} value={r.packs} onChange={(e) => set({ packs: Math.max(1, +e.target.value) })} aria-label={`${t('per_peti')} ${p.name}`} /></span></label>
               <label className="it-f list-price">{t('stock')} (peti)<span><input type="number" inputMode="numeric" min={0} value={r.stock} onChange={(e) => set({ stock: Math.max(0, +e.target.value) })} aria-label={`${t('stock')} ${p.name}`} /></span></label>
-              <label className="it-f list-price">{t('list_price')}<span>₹<input type="number" inputMode="numeric" value={r.listRate} disabled={!r.on} onChange={(e) => set({ listRate: +e.target.value })} aria-label={`${t('list_price')} ${p.name}`} /></span></label>
-              <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} disabled={!r.on} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
+              <label className="it-f list-price">{t('list_price')}<span>₹<input type="number" inputMode="numeric" value={r.listRate} onChange={(e) => set({ listRate: +e.target.value })} aria-label={`${t('list_price')} ${p.name}`} /></span></label>
+              <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
             </li>
           );
         })}
@@ -561,7 +587,7 @@ export function MyReps({ shopId }: { shopId: string }) {
       <ul className="rep-links">
         {on.map((l) => { const { r, m } = who(l.repId); return (
           <li key={l.id}>
-            <div><b>{r?.name || 'Malik'}</b><span className="muted small">{r?.phone ? ` · ${r.phone}` : ''}{m ? ` · ${m.company || m.name}` : ''}</span></div>
+            <div><b>{r?.name || 'Business'}</b><span className="muted small">{r?.phone ? ` · ${r.phone}` : ''}{m ? ` · ${m.company || m.name}` : ''}</span></div>
             <span className="row-btns">
               <button className="link small" onClick={() => { if (confirm(`${t('remove')} ${r?.name}?`)) removeLink(l.id); }}>{t('remove')}</button>
               <button className="link small danger" onClick={() => { if (confirm(`${t('block')} ${r?.name}?`)) respondLink(l.id, 'blocked'); }}>{t('block')}</button>
@@ -625,7 +651,7 @@ export function OrderPay({ d, who }: { d: Draft; who: 'shop' | 'rep' | 'owner' }
   const by: 'rep' | 'malik' = who === 'owner' ? 'malik' : 'rep';
   if (status === 'received') return <div className="pay-line paid" onClick={stop}>✓ {t('paid_shop_ok')} · {inr(amt)}</div>;
   if (status === 'claimed') {
-    const payer = payment!.by === 'malik' ? 'Malik' : users.find((u) => u.id === payment!.repId)?.name || 'Malik';
+    const payer = payment!.by === 'malik' ? 'Business' : users.find((u) => u.id === payment!.repId)?.name || 'Business';
     return who === 'shop' ? (
       <div className="pay-line claimed" onClick={stop}>💰 <b>{payer}</b> {t('paid_by')} <b>{inr(amt)}</b> {payment!.mode.toUpperCase()} · {t('received_q')}</div>
     ) : <div className="pay-line claimed" onClick={stop}>⏳ {t('wait_shop_ok')} · {inr(amt)}</div>;

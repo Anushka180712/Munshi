@@ -817,6 +817,14 @@ export function saveCatalog(shopId: string, catalog: { sku: string; rate: number
   log('backend', 'Shopkeeper updated their price list', { detail: `${catalog.length} items`, ok: true });
 }
 
+/** Shopkeeper adds an item that is not in the list yet. */
+export function addOwnProduct(name: string, rate: number, packsPerPeti = 1) {
+  const p = { sku: 'OWN-' + Date.now().toString(36).toUpperCase(), name: name.trim(), brand: '', aliases: [], packsPerPeti, ratePerPeti: rate, stockPeti: 0, category: 'other', updatedAt: Date.now() };
+  store.set((st) => { st.products.push(p as any); });
+  log('backend', `New item added: ${p.name}`, { ok: true });
+  return p;
+}
+
 /** Shopkeeper corrects pack size and stock (in peti) for items. */
 export function saveStock(rows: { sku: string; packsPerPeti: number; stockPeti: number }[]) {
   store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti * 100) / 100; (p as any).updatedAt = Date.now(); } }));
@@ -828,7 +836,8 @@ export function pinShop(shopId: string, gps: { lat: number; lng: number }, area?
 }
 
 /** Does this shop deal in the product? (no price list = everything) */
-export const shopSells = (sh: { catalog?: { sku: string }[] }, sku: string) => !sh.catalog || sh.catalog.some((c) => c.sku === sku);
+/** A shop sells only what its shopkeeper added to My items. */
+export const shopSells = (sh: { catalog?: { sku: string }[] }, sku: string) => !!sh.catalog?.some((c) => c.sku === sku);
 
 /** Demo helper: put a few sample shops around a point so the map has something to show. */
 export function seedDemoShopsAround(c: { lat: number; lng: number }) {

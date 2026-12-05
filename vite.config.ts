@@ -5,7 +5,7 @@ import fs from 'node:fs';
 /** Free local "database" for `npm run dev`: every browser and phone that opens this server shares one copy
  *  of the books (kept in .munshi-sync.json). On Vercel, Firebase does this job instead. */
 function localSync(): Plugin {
-  const FILE = '.munshi-sync.json';
+  const FILE = '.munshi-sync-v9.json'; // new file = fresh data (old .munshi-sync.json is ignored)
   let docs: Record<string, { json: string; by: string; at: number; mode?: string }> = {};
   try { docs = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
   let t: NodeJS.Timeout | undefined;

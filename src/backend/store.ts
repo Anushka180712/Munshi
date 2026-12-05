@@ -2,7 +2,7 @@
 // local keys (session, settings, live audio state) stay on this device.
 // This is the "mock backend": shops, ledger, orders, visits, confirmations, audit trail.
 import { useSyncExternalStore } from 'react';
-import { PRODUCTS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
+import { PRODUCTS, DEMO_SHOPS, DEMO_USERS, DEMO_LINKS, type Shop, type Product, type User, type Link, type LocationKey, type NetworkKey } from './seed';
 import type { LangKey } from '../i18n';
 
 export type LineItem = { sku: string; name: string; qty: number; unit: 'peti' | 'packet'; rate: number; amount: number; packs: number; /** shopkeeper unticked it: cannot supply */ unavailable?: boolean; /** rep unticked it: not sent */ off?: boolean; /** what the rep asked for, when the shopkeeper changed the quantity */ askedQty?: number };
@@ -130,12 +130,12 @@ export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeD
 export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'payments', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 
-const BASE_KEY = 'munshi-state-v8';
+const BASE_KEY = 'munshi-state-v9';
 /** Demo screen: each phone frame (?as=rep|owner|shop) keeps its own login on this device, data stays shared. */
 export const SLOT = typeof window === 'undefined' ? null : (['owner', 'shop'].find((r) => r === new URLSearchParams(location.search).get('as')) as 'owner' | 'shop' | undefined) || null;
 const KEY = SLOT ? `${BASE_KEY}-${SLOT}` : BASE_KEY;
 // Old saved data (with demo shops and people) is thrown away on first load.
-if (typeof window !== 'undefined') try { Object.keys(localStorage).filter((k) => /^munshi-state-v[0-7]$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
+if (typeof window !== 'undefined') try { Object.keys(localStorage).filter((k) => /^munshi-state-v[0-8](-|$)/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
 
 /** First open: use the phone's own language. The user can change it on the first page. */
 function phoneLang(): LangKey {
@@ -146,11 +146,11 @@ function phoneLang(): LangKey {
 function initial(): State {
   return {
     // Fresh start: no demo people, shops or links. Only the company's price list.
-    users: [],
-    links: [],
+    users: structuredClone(DEMO_USERS),
+    links: structuredClone(DEMO_LINKS),
     voiceNotes: [],
     payments: [],
-    shops: [],
+    shops: structuredClone(DEMO_SHOPS),
     products: structuredClone(PRODUCTS),
     drafts: [],
     orders: [],
@@ -186,10 +186,6 @@ function load(): State {
       // New products added in an update show up in old saved data too (category filled in for search).
       const have = new Map(s.products.map((p) => [p.sku, p]));
       init.products.forEach((p) => { const o = have.get(p.sku); if (!o) s.products.push(p); else if (!o.category) o.category = p.category; });
-      init.shops.forEach((sh) => {
-        const o = s.shops.find((x) => x.id === sh.id);
-        if (o?.catalog && sh.catalog) sh.catalog.forEach((c) => { if (!o.catalog!.some((x) => x.sku === c.sku)) o.catalog!.push(c); });
-      });
       return s;
     }
   } catch {}

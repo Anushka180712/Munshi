@@ -3,7 +3,7 @@ import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
 import { ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
 import type { State } from '../backend/store';
-import { myLocation } from './MapView';
+import { myLocation, gmapsDirections } from './MapView';
 import { OrderPay } from './ShopApp';
 import { VoiceCmd, type CmdResult } from './VoiceCmd';
 import { DEPOT } from '../backend/seed';
@@ -162,8 +162,8 @@ function Latency() {
   const groups: { kind: Metric['kind']; label: string; hint: string; filter?: (x: Metric) => boolean }[] = [
     { kind: 'voice', label: 'Voice → voice', hint: 'Rep stops talking → Munshi starts speaking' },
     { kind: 'tool', label: 'Tool / backend', hint: 'Each tool + backend write' },
-    { kind: 'whatsapp', label: 'Delivery to shopkeeper', hint: 'Sent → delivered on their phone' },
-    { kind: 'confirm', label: 'Shopkeeper turnaround', hint: 'Sent → verified reply' },
+    { kind: 'whatsapp', label: 'Delivery to shop', hint: 'Sent → delivered on their phone' },
+    { kind: 'confirm', label: 'Shop turnaround', hint: 'Sent → verified reply' },
     { kind: 'setup', label: 'Session connect', hint: 'Token + Gemini Live setup' },
     { kind: 'summary', label: '8 PM summary', hint: 'Gemini text + TTS' },
   ];
@@ -223,13 +223,29 @@ function Books() {
   const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name || id;
   return (
     <div className="books">
-      <h4>Entries</h4>
+      <h4>Shops · udhaar</h4>
+      <p className="muted small sec-sub">How much each shop owes, against its limit.</p>
+      <table>
+        <tbody>
+          {s.shops.map((sh) => (
+            <tr key={sh.id}>
+              <td>{sh.name}</td>
+              <td className="muted"><a href={gmapsDirections(sh.gps)} target="_blank" rel="noreferrer" title="Directions to the shop">📍 {sh.area}</a></td>
+              <td className="num">{inr(sh.balance)}</td>
+              <td className="bar-cell"><span className="cbar"><i style={{ width: `${Math.min(100, (sh.balance / sh.creditLimit) * 100)}%` }} className={sh.balance / sh.creditLimit > 0.85 ? 'hot' : ''} /></span></td>
+              <td className="num muted">limit {inr(sh.creditLimit)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>All orders</h4>
+      <p className="muted small sec-sub">Every order, also the ones still waiting at the shop.</p>
       {!s.drafts.length && <Empty text="No entries yet." />}
       <table>
         <tbody>
           {[...s.drafts].reverse().map((d) => (
             <tr key={d.id}>
-              <td className="mono">{d.id}</td>
+              <td className="mono oid">#{d.id.replace(/^ENT-/, '')}</td>
               <td>{shopName(d.shopId)}</td>
               <td className="num">{inr(d.orderTotal)}</td>
               <td className="num">{d.payment.amount ? inr(d.payment.amount) : '—'}</td>
@@ -239,15 +255,16 @@ function Books() {
                   <button className="mini" onClick={() => playClip(d.id)} title="Play the shopkeeper's own recorded yes — proof for any dispute" aria-label={`Play shopkeeper's recorded confirmation for ${d.id}`}>
                     <Icon name="play" size={11} /> Proof
                   </button>
-                ) : d.confirmation?.method === 'tap' ? <span className="muted" title="Shopkeeper tapped Confirm">tap ✓</span>
-                  : d.confirmation?.method === 'note' ? <span className="muted" title={`Shopkeeper changed it${d.confirmation.transcript ? `: "${d.confirmation.transcript}"` : ''}; final OK given`}>note ✓</span>
-                  : d.confirmation?.method === 'voice' ? <span className="muted" title="Shopkeeper said yes by voice">voice ✓</span> : null}
+                ) : d.confirmation?.method === 'tap' ? <span className="muted" title="Shop tapped Confirm">tap ✓</span>
+                  : d.confirmation?.method === 'note' ? <span className="muted" title={`Shop changed it${d.confirmation.transcript ? `: "${d.confirmation.transcript}"` : ''}; final OK given`}>note ✓</span>
+                  : d.confirmation?.method === 'voice' ? <span className="muted" title="Shop said yes by voice">voice ✓</span> : null}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <h4>Ledger (khata)</h4>
+      <h4>Khata</h4>
+      <p className="muted small sec-sub">Only final money: a sale once both sides said haan, a payment once the shop said Received.</p>
       {!s.ledger.length && <Empty text="Nothing is written to the ledger until both sides say haan." />}
       <table>
         <tbody>
@@ -258,29 +275,6 @@ function Books() {
               <td>{l.type === 'sale' ? 'Sale' : `Payment (${l.mode})`}</td>
               <td className={`num ${l.type === 'payment' ? 'credit' : ''}`}>{l.type === 'payment' ? '−' : '+'}{inr(l.amount)}</td>
               <td className="num muted">bal {inr(l.balanceAfter)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <h4>Visit plan</h4>
-      {!s.visits.length && <Empty text="No visits booked." />}
-      <table>
-        <tbody>
-          {s.visits.map((v) => (
-            <tr key={v.id}><td>{v.label}</td><td>{shopName(v.shopId)}</td><td className="muted">booked {time(v.bookedAt)}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      <h4>Shops · udhaar</h4>
-      <table>
-        <tbody>
-          {s.shops.map((sh) => (
-            <tr key={sh.id}>
-              <td>{sh.name}</td>
-              <td className="muted">{sh.area}</td>
-              <td className="num">{inr(sh.balance)}</td>
-              <td className="bar-cell"><span className="cbar"><i style={{ width: `${Math.min(100, (sh.balance / sh.creditLimit) * 100)}%` }} className={sh.balance / sh.creditLimit > 0.85 ? 'hot' : ''} /></span></td>
-              <td className="num muted">limit {inr(sh.creditLimit)}</td>
             </tr>
           ))}
         </tbody>
@@ -327,20 +321,29 @@ function Owner() {
       // Text is on screen now; the voice follows. Stop works at any point.
       const stop = new AbortController();
       setPlaying(stop);
-      const a = await fetch('/api/gemini', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'tts', text: j.text, voice: 'Kore' }) }).then((x) => x.json()).catch(() => ({}));
-      if (stop.signal.aborted) return;
-      log('summary', 'Owner summary', { ms: Math.round(performance.now() - t0), ok: true, detail: `${j.model} + ${a.audio ? a.ttsModel || 'Gemini voice' : 'browser voice'}` });
-      const f = a.audio ? await decodeTo16k(base64ToBytes(a.audio)).catch(() => null) : null;
-      if (stop.signal.aborted) return;
-      if (f) await playF32(f, 16000, stop.signal);
-      else if ('speechSynthesis' in window) {
-        // Fallback when the free Gemini voice quota is used up: the browser's own Hindi voice.
-        const u = new SpeechSynthesisUtterance(j.text);
+      // Speak sooner: the first sentence and the rest are voiced in parallel; the first plays as soon as it is ready.
+      const sents = String(j.text).match(/[^.!?]+[.!?]*/g) || [j.text];
+      const parts = [sents[0], sents.slice(1).join(' ')].map((x) => x.trim()).filter(Boolean);
+      const voice = (text: string) => fetch('/api/gemini', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'tts', text, voice: 'Kore' }) }).then((x) => x.json()).catch(() => ({}));
+      const reqs = parts.map(voice);
+      let usedBrowser = false;
+      for (let k = 0; k < reqs.length; k++) {
+        const a = await reqs[k];
+        if (stop.signal.aborted) return;
+        const f = a.audio ? await decodeTo16k(base64ToBytes(a.audio)).catch(() => null) : null;
+        if (stop.signal.aborted) return;
+        if (f) { await playF32(f, 16000, stop.signal); continue; }
+        if (!('speechSynthesis' in window)) break;
+        // Fallback when the free Gemini voice quota is used up: the browser's own Hindi voice for the rest.
+        usedBrowser = true;
+        const u = new SpeechSynthesisUtterance(parts.slice(k).join(' '));
         u.lang = 'hi-IN';
         u.rate = 1.02;
         stop.signal.addEventListener('abort', () => speechSynthesis.cancel());
         await new Promise((res) => { u.onend = res; u.onerror = res; speechSynthesis.speak(u); });
+        break;
       }
+      log('summary', 'Owner summary', { ms: Math.round(performance.now() - t0), ok: true, detail: `${j.model} + ${usedBrowser ? 'browser voice' : 'Gemini voice'}` });
       setPlaying(null);
     } catch (e: any) {
       if (e?.name !== 'AbortError') setErr(e.message || 'Failed');
@@ -428,7 +431,7 @@ function OrdersBoard() {
     if (r.action === 'pay_cash') {
       const ds = want('committed', (d) => ['unpaid', 'rejected'].includes(orderPay(d).status)); if (!ds.length) return 'Koi payment baaki nahi.';
       ds.forEach((d) => payOrder(d.id, 'cash', 'malik'));
-      return `✓ Cash diya, shopkeeper ki haan ka intezaar: ${names(ds)}`;
+      return `✓ Cash diya, dukaandaar ki haan ka intezaar: ${names(ds)}`;
     }
   };
   return (
@@ -451,7 +454,7 @@ function OrdersBoard() {
                 {isP && ownerId && <input type="checkbox" checked={sel.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} aria-label="Select" />}
                 <div className="ob-main">
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
-                  <div className="muted small">{when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
+                  <div className="muted small"><span className="oid">#{d.id.replace(/^ENT-/, '')}</span> · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
                 <div className="ob-amt"><b>{inr(d.orderTotal)}</b>{d.status === 'committed' && <PaidTag d={d} />}<span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
@@ -474,7 +477,7 @@ function OrdersBoard() {
                     {d.messages?.map((m) => <li key={m.id}><span>💬 <b>{m.from === 'shop' ? sh?.owner || 'Shop' : m.from === 'malik' ? 'You' : rep(d.repId)}:</b> {m.text}</span></li>)}
                     {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
                   </ul>
-                  <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}${d.ownerApproval?.status === 'approved' && d.ownerApproval.at ? ` · approved by malik ${when(d.ownerApproval.at)}` : isP ? ' · needs your OK' : ''}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
+                  <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}${d.ownerApproval?.status === 'approved' && d.ownerApproval.at ? ` · approved by you ${when(d.ownerApproval.at)}` : isP ? ' · needs your OK' : ''}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
                   {isP && ownerId && (
                     <div className="appr-actions">
                       <button className="btn ok" onClick={() => ownerDecide(d.id, true)}><Icon name="check" size={15} /> Approve & send to shop</button>

@@ -42,7 +42,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   // Text size slider: scales the whole app.
-  useEffect(() => { document.documentElement.style.setProperty("--ts", String(settings.textScale)); }, [settings.textScale]);
+  useEffect(() => { document.documentElement.style.setProperty("--ts", "1"); }, [settings.textScale]);
   useEffect(() => { document.documentElement.lang = settings.lang === 'english' ? 'en-IN' : 'hi-IN'; }, [settings.lang]);
 
   if (demo) return <DemoStage />;
@@ -67,8 +67,8 @@ function OldRep() {
  *  so anything changed in the app shows up here too. */
 function DemoStage() {
   const phones = [
-    { as: 'owner', label: 'Malik', sub: 'Owner' },
-    { as: 'shop', label: 'Dukaandaar', sub: 'Shopkeeper' },
+    { as: 'owner', label: 'Business', sub: 'Kharidaar' },
+    { as: 'shop', label: 'Shop', sub: 'Dukaandaar' },
   ];
   return (
     <div className="demo3">

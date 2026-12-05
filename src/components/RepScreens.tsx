@@ -6,7 +6,7 @@ import type { Shop } from '../backend/seed';
 import { useT } from '../strings';
 import { Icon, time, STATUS_KEY, HaanSteps, DraftLines } from './ui';
 import { live } from '../lib/live';
-import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
+import { MapView, myLocation, geocode, gmapsLink, gmapsDirections, type Pin } from './MapView';
 import { UpiQr, PayCard, OrderPay } from './ShopApp';
 
 const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' || s?.role === 'owner' ? s.userId : ''; };
@@ -60,11 +60,12 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
                   {sh.history?.lastOrder && <span>{t('last_order')}: {sh.history.lastOrder}</span>}
                 </div>
               )}
+              <div className="shop-loc">📍 {sh.pinned ? t('loc_by_shop') : t('loc_rough')} · {sh.area}</div>
               {tips[0] && <div className="sc-tip">💡 {tips[0].text}</div>}
               {l.status === 'connected' && <Collect shopId={sh.id} />}
               <div className="row-btns">
                 {l.status === 'connected' && <button className="btn-a ok" onClick={() => order(sh)}>+ {t('order_here')}</button>}
-                <a className="btn-a" href={gmapsLink(sh.gps)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> {t('open_gmaps')}</a>
+                <a className="btn-a" href={gmapsDirections(sh.gps)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> {t('go_to_shop')}</a>
                 <button className="btn-a ghost-btn" onClick={() => removeLink(l.id)} aria-label={`${t('remove')} ${sh.name}`}>✕ {t('remove')}</button>
               </div>
             </li>
@@ -117,7 +118,7 @@ function FindShops() {
   const shops = useStore((s) => s.shops);
   const links = useStore((s) => s.links);
   const products = useStore((s) => s.products);
-  const [mode, setMode] = useState<'area' | 'name' | 'item' | 'phone'>('area');
+  const [mode, setMode] = useState<'area' | 'name' | 'item' | 'phone'>('phone');
   const [q, setQ] = useState('');
   const [center, setCenter] = useState<{ lat: number; lng: number; label?: string }>(() => { const g = store.get().myGps; return g ? { lat: g.lat, lng: g.lng } : { lat: here().lat, lng: here().lng }; });
   const gpsSaved = useStore((s) => s.myGps);
@@ -181,10 +182,6 @@ function FindShops() {
 
   return (
     <>
-      <div className="filters">
-        {(['area', 'name', 'phone', 'item'] as const).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setQ(''); }}>{t(m === 'area' ? 'by_area' : m === 'name' ? 'by_name' : m === 'phone' ? 'by_number' : 'by_item')}</button>)}
-        <button onClick={nearMe} disabled={busy}>📍 {t('near_me')}</button>
-      </div>
       <form className="search-row" onSubmit={(e) => { e.preventDefault(); search(); }}>
         <input className="search" inputMode={mode === 'phone' ? 'tel' : undefined} list={mode === 'item' ? 'munshi-products' : undefined} placeholder={t(mode === 'area' ? 'area_hint' : mode === 'name' ? 'name_hint' : mode === 'phone' ? 'phone_search_hint' : 'item_hint')} value={q} onChange={(e) => setQ(e.target.value)} />
         {mode === 'area' && <button className="btn-a" disabled={busy}>{busy ? '…' : t('search')}</button>}

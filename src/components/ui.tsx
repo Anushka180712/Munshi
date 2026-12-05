@@ -44,9 +44,9 @@ export const STATUS_KEY: Record<Draft['status'], StrKey> = {
 export const STATUS_LABEL: Record<Draft['status'], string> = {
   draft: 'Writing the list',
   owner_approval: 'To approve',
-  awaiting_shopkeeper: 'Waiting for shopkeeper',
+  awaiting_shopkeeper: 'Waiting for shop',
   shop_verified: 'Shop changed it — final OK needed',
-  confirmed: 'Shopkeeper confirmed',
+  confirmed: 'Shop confirmed',
   disputed: 'Not verified',
   committed: 'Saved to books',
   cancelled: 'Cancelled',
@@ -61,11 +61,11 @@ export function HaanSteps({ d }: { d: Draft }) {
   // Orders booked by the malik himself skip the approval step.
   const byMalik = store.get().users.find((u) => u.id === d.repId)?.role === 'owner';
   const steps = [
-    ...(byMalik ? [{ label: 'Malik', done: malikYes, active: d.status === 'draft' }] : [
+    ...(byMalik ? [{ label: 'Business', done: malikYes, active: d.status === 'draft' }] : [
       { label: 'Rep', done: repYes, active: d.status === 'draft' },
-      { label: 'Malik', done: malikYes, active: d.status === 'owner_approval' },
+      { label: 'Business', done: malikYes, active: d.status === 'owner_approval' },
     ]),
-    { label: 'Shopkeeper', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
+    { label: 'Shop', done: shopYes, active: d.status === 'awaiting_shopkeeper', bad: d.status === 'disputed' },
     { label: d.status === 'shop_verified' ? (byMalik ? 'Final OK' : 'Rep: final OK') : 'Saved', done: saved, active: d.status === 'confirmed' || d.status === 'shop_verified' },
   ];
   return (

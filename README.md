@@ -74,3 +74,16 @@ Gemini Live API · Gemini Flash / Flash-Lite / TTS · React + Vite + TypeScript 
 ---
 
 <div align="center">Made in India by team <b>EchoMind</b></div>
+
+## Demo logins
+
+Fresh data starts with one business and three shops. The OTP fills itself.
+
+| Who | Number | Items |
+|---|---|---|
+| Business (Agarwal ji, Shree Ganesh Distributors) | 9000000001 | orders from linked shops |
+| Shop: Apna Stores (Ramesh Gupta, Itwari), linked | 9100000001 | Parle-G 50g, Hide & Seek 100g, Monaco 75g, Aashirvaad Atta 10kg, Tata Salt 1kg |
+| Shop: Sharma Kirana (Vinod Sharma, Sadar), linked | 9100000002 | Parle-G 50g, Good Day 100g, Bourbon 120g, Fortune Soyabean Oil 1L, Madhur Sugar 1kg |
+| Shop: Jain Traders (Mahavir Jain, Mahal), not linked | 9100000003 | Aloo Bhujia 200g, Moong Dal 150g, Red Label Tea 250g, Taj Mahal Tea 250g |
+
+Jain Traders is not linked, so the business can try Shops → Find shops with its number.

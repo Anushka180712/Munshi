@@ -210,6 +210,8 @@ const shopIdNow = () => { const se = store.get().session; return se?.role === 's
 const B = (description: string) => ({ type: 'BOOLEAN', description });
 
 const MULTI = `
+NAMES WHEN YOU SPEAK
+- In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi".
 SEVERAL THINGS AT ONCE
 - One sentence can ask for several things ("Apna Stores wala OK karo aur cash de diya", "confirm karo aur paise mil gaye", "khata kholo aur batao kitna baaki hai"). Do ALL of them, one tool call after another, in the order said. Then confirm everything in ONE short line.
 - If one part is unclear, do the clear parts and ask only about the unclear part.
@@ -324,7 +326,7 @@ LANGUAGE: reply in the same mix the shopkeeper uses (Hindi / English / Hinglish 
 START: call list_waiting and say in one line what is waiting ("Soni ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi."
 ORDERS
 - "Haan theek hai", "confirm", "de denge" → confirm_order.
-- A changed quantity ("40 hi ho payega") or a missing item ("Monaco nahi hai") → change_order with the item names from the order. Say: "Malik ko bata diya, unka OK aayega."
+- A changed quantity ("40 hi ho payega") or a missing item ("Monaco nahi hai") → change_order with the item names from the order. Say: "Kharidaar ko bata diya, unka OK aayega."
 - "Nahi chahiye", "galat hai" for the whole order → reject_order with the reason.
 - Anything else for the malik ("kal tak aayega") → note_order.
 PAYMENTS: "paise mil gaye" → answer_payment received true; "nahi mile" → false.
@@ -419,7 +421,7 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
       if (args.stock_peti != null || args.packs_per_peti != null) api.saveStock([{ sku: p.sku, packsPerPeti: args.packs_per_peti != null ? Number(args.packs_per_peti) : p.packsPerPeti, stockPeti: args.stock_peti != null ? Number(args.stock_peti) : p.stockPeti }]);
       if (args.my_price != null || args.company_rate != null) {
         const sh = s.shops.find((x) => x.id === shopId)!;
-        const cat = [...(sh.catalog || s.products.map((x) => ({ sku: x.sku, rate: x.ratePerPeti, discountPct: 0 })))];
+        const cat = [...(sh.catalog || [])];
         const i = cat.findIndex((c) => c.sku === p.sku);
         const cur = i >= 0 ? cat[i] : { sku: p.sku, rate: p.ratePerPeti, discountPct: 0 };
         const next = { ...cur, ...(args.my_price != null ? { rate: Number(args.my_price), discountPct: 0 } : {}), ...(args.company_rate != null ? { listRate: Number(args.company_rate) } : {}) };

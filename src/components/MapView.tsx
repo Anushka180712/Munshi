@@ -95,6 +95,8 @@ export async function geocode(q: string): Promise<{ lat: number; lng: number; la
   return j[0] ? { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name.split(',').slice(0, 2).join(',') } : null;
 }
 
+/** Turn-by-turn directions from wherever the phone is to the shop. */
+export const gmapsDirections = (p: { lat: number; lng: number }) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 export const gmapsLink = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
 /** Area / locality box: suggestions appear while typing (known areas first, then free OpenStreetMap search). */

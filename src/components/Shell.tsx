@@ -94,11 +94,8 @@ export function MeScreen({ extra }: { extra?: ReactNode }) {
       <div className="card settings">
         <b>{t('language')}</b>
         <LangPicker />
-        <b>{t('text_size')}</b>
-        <TextSize />
       </div>
       {extra}
-      <p className="muted small center">{brand.name} · Team {brand.team}</p>
     </div>
   );
 }
@@ -199,8 +196,6 @@ export function Login() {
           <div className="first-box">
             <b>{t('choose_lang')}</b>
             <LangPicker />
-            <b>{t('text_size')}</b>
-            <TextSize />
           </div>
           <h2>{t('login_title')}</h2>
           <div className="roles">
