@@ -75,13 +75,11 @@ export function OrderList() {
     <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
       <div className="ol-head">
         <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable && !i.off).length}` : ''}{!open && d?.items.length ? <span className="ol-sum"> · {inr(d.orderTotal)}</span> : null}</button>
-        {/* After sending, the shop is fixed: show its name plainly instead of a greyed-out picker. */}
-        {sent && !['committed', 'cancelled'].includes(d!.status) ? <span className="ol-shop">{shop?.name}</span> : (
-          <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')}>
-            <option value="">{t('pick_shop')}…</option>
-            {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
-          </select>
-        )}
+        {/* Always a live dropdown of all linked shops. Picking another shop starts a new list for it; a sent order keeps waiting at its shop. */}
+        <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')}>
+          <option value="">{t('pick_shop')}…</option>
+          {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
+        </select>
         <button className={`ol-fold ${open ? '' : 'up'}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse order list' : 'Open order list'} title={open ? 'Collapse' : 'Open'}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
         </button>
