@@ -45,6 +45,8 @@ export function OrderList() {
   const [open0, setOpen] = useState<boolean | null>(null);
   const open = open0 ?? !!d?.items.length;
   const [adding, setAdding] = useState(false);
+  // When Munshi changes the list by voice, open it again so the change is seen.
+  useEffect(() => { if (d?.version) setOpen(null); }, [d?.id, d?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const shopSel = useRef<HTMLSelectElement>(null);
   useEffect(() => { if (!err) return; const tm = setTimeout(() => setErr(''), 3500); return () => clearTimeout(tm); }, [err]);
   const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
@@ -72,11 +74,14 @@ export function OrderList() {
   return (
     <section className={`olist ${open ? '' : 'closed'} ${d ? 'st-' + d.status : ''}`} aria-label={t('order_list')}>
       <div className="ol-head">
-        <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable && !i.off).length}` : ''} {open ? '▾' : '▸'}</button>
+        <button className="link ol-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>🧾 {t('order_list')}{d?.items.length ? ` · ${d.items.filter((i) => !i.unavailable && !i.off).length}` : ''}{!open && d?.items.length ? <span className="ol-sum"> · {inr(d.orderTotal)}</span> : null}</button>
         <select ref={shopSel} value={shopId} onChange={(e) => chooseShop(e.target.value)} aria-label={t('pick_shop')} disabled={!!sent && !['committed', 'cancelled'].includes(d!.status)}>
           <option value="">{t('pick_shop')}…</option>
           {linked.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
         </select>
+        <button className={`ol-fold ${open ? '' : 'up'}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Collapse order list' : 'Open order list'} title={open ? 'Collapse' : 'Open'}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
       </div>
       {open && (
         <>

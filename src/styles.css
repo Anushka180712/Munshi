@@ -941,3 +941,13 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .add-fields input { width: 100%; }
 .h-count { display: inline-block; min-width: 22px; padding: 1px 7px; margin-left: 6px; border-radius: 99px; background: var(--paperDeep, #efe6d4); color: var(--ink); font: 700 12px/1.5 var(--font-body, inherit); vertical-align: middle; text-align: center; }
 .h-new { display: inline-block; padding: 1px 8px; margin-left: 6px; border-radius: 99px; background: var(--terracotta, #b5532f); color: #fff; font: 700 11px/1.6 var(--font-body, inherit); vertical-align: middle; }
+
+/* Order list fold: round chevron on the right; folded = a slim bar */
+.ol-head select { margin-left: auto; }
+.ol-fold { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .2s ease, background .15s; }
+.ol-fold:hover { background: color-mix(in srgb, var(--accent) 10%, #fff); }
+.ol-fold svg { transform: rotate(180deg); transition: transform .2s ease; }
+.ol-fold.up svg { transform: rotate(0deg); }
+.olist.closed { padding: 6px 8px 6px 12px; gap: 0; border-radius: 14px; }
+.olist.closed .ol-head select { padding: 4px 8px; }
+.ol-sum { color: var(--muted, #6b6b6b); font-weight: 700; }
