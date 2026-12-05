@@ -25,7 +25,9 @@
 ## Screens
 **Login:** language, text size, "Who are you?" (Shopkeeper / Owner), login or sign up, OTP, optional demo accounts.
 
-**Malik:** Munshi (mic, chat, live order list) · Orders (stats, At shop / Due / Paid with OK / Cancel and Pay buttons, voice command bar, today's summary) · Shops (My shops, pay a shop, Find shops by area, name, phone number or item; a number that matches a shop sends the link request straight to that shopkeeper) · Khata (entries and proof) · Me (profile, company).
+**One mic:** both apps have a single mic strip above the tabs, the same on every tab. There are no other mic buttons; typing in the Munshi tab connects Munshi by itself.
+
+**Malik:** Munshi (chat, order list folded until it has items, photo and type box) · Orders (stats incl. Paid to shops, At shop / Due / Paid with OK / Cancel and Pay buttons, today's summary: text shows in about 2 s, then the voice plays with a Stop button) · Shops (My shops, pay a shop, Find shops by area, name, phone number or item; a number that matches a shop sends the link request straight to that shopkeeper) · Khata (entries and proof) · Me (profile, company).
 
 **Shopkeeper:** Inbox (payments to check: Received / Not received, link requests, orders waiting, recent orders) · Khata · My items (own price list) · My shop (UPI QR, linked maliks, shop details, map pin).
 

@@ -63,7 +63,7 @@ function MyShops({ onOrder, onFind }: { onOrder: () => void; onFind: () => void 
               {tips[0] && <div className="sc-tip">💡 {tips[0].text}</div>}
               {l.status === 'connected' && <Collect shopId={sh.id} />}
               <div className="row-btns">
-                {l.status === 'connected' && <button className="btn-a ok" onClick={() => order(sh)}><Icon name="mic" size={15} /> {t('order_here')}</button>}
+                {l.status === 'connected' && <button className="btn-a ok" onClick={() => order(sh)}>+ {t('order_here')}</button>}
                 <a className="btn-a" href={gmapsLink(sh.gps)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> {t('open_gmaps')}</a>
                 <button className="btn-a ghost-btn" onClick={() => removeLink(l.id)} aria-label={`${t('remove')} ${sh.name}`}>✕ {t('remove')}</button>
               </div>

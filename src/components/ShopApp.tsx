@@ -172,9 +172,6 @@ function NoteBox({ d }: { d: Draft }) {
   return (
     <form className="note-box" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('tell_by_voice')} aria-label={t('comment')} />
-      <button type="button" className={`mic-btn ${rec ? 'rec' : ''}`} onClick={voice} disabled={busy} aria-label={t('voice_msg')} title={t('voice_msg')}>
-        {busy ? <span className="spinner" /> : rec ? '■' : <Icon name="mic" size={16} />}
-      </button>
       <button className="btn-a" disabled={!text.trim() || busy}>{t('send')}</button>
     </form>
   );
@@ -286,9 +283,6 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
       <button className="link small" onClick={() => setEditing(!editing)}>✏️ {t('edit_price')} · <span className="muted">{t('final_say')}</span></button>
       <div className="row-btns col">
         <button className="btn-a ok big" disabled={!delivered || rec !== 'idle'} onClick={() => tap(true)}><Icon name="check" size={18} /> {t('confirm')} {inr(total)}</button>
-        {vp && <button className="btn-a voice" disabled={!delivered || rec !== 'idle'} onClick={voice}>
-          {rec === 'reply' ? <><span className="rec-dot" /> … <Meter v={lvl} /></> : rec === 'checking' ? '…' : <><Icon name="mic" size={16} /> {t('voice_yes')}</>}
-        </button>}
         <button className="btn-a" disabled={!delivered || rec !== 'idle'} onClick={() => tap(false)}><Icon name="x" size={15} /> {t('reject')}</button>
       </div>
     </div>

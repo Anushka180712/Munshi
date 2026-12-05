@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState, useEffect } from 'react';
 import { brand } from '../../brand.config';
 import { useStore, store, inr, log, metric, notifyRep, type Metric, type TimelineEvent } from '../backend/store';
 import { ownerDecide, repFinalApprove, rejectShopChanges, payOrder, planRoute, seedDemoShopsAround, inviteRep, removeFromTeam, answerJoin, setRepTick, cancelInvite, orderPay } from '../backend/api';
@@ -293,6 +293,8 @@ function Owner() {
   const s = useScoped();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [playing, setPlaying] = useState<AbortController | null>(null);
+  useEffect(() => () => playing?.abort(), [playing]);
   const approvals = s.drafts.filter((d) => d.status === 'owner_approval' && d.ownerApproval?.status === 'pending');
   const committed = s.drafts.filter((d) => d.status === 'committed' && (d.committedAt ?? d.updatedAt) >= new Date().setHours(0, 0, 0, 0));
   const cash = committed.reduce((a, d) => a + d.payment.amount, 0) + s.payments.filter((p) => p.status === 'received' && (p.receivedAt || p.at) >= new Date().setHours(0, 0, 0, 0) && s.shops.some((x) => x.id === p.shopId)).reduce((a, p) => a + p.amount, 0);
@@ -310,28 +312,39 @@ function Owner() {
     const data = {
       date: new Date().toDateString(),
       entries: todays.map((d) => ({ rep: s.users.find((u) => u.id === d.repId)?.name, ...entry(d) })),
-      payments: s.payments.filter((p) => p.status === 'received' && p.at >= dayStart).map((p) => ({ shop: shopName(p.shopId), amount: p.amount, mode: p.mode })),
+      paidToShops: s.payments.filter((p) => p.status === 'received' && p.at >= dayStart).map((p) => ({ shop: shopName(p.shopId), amount: p.amount, mode: p.mode })),
+      stillToPay: s.drafts.filter((d) => d.status === 'committed' && orderPay(d).status !== 'received').map((d) => ({ shop: shopName(d.shopId), amount: d.orderTotal })),
       nearCreditLimit: s.shops.filter((x) => x.balance / x.creditLimit > 0.8).map((x) => `${x.name} ${inr(x.balance)}/${inr(x.creditLimit)}`),
     };
     try {
-      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', data, company: me?.company || 'your business', owner: me?.name || 'Malik ji', voice: 'Kore' }) });
+      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', textOnly: true, data, company: me?.company || 'your business', owner: me?.name || 'Malik ji' }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const ms = performance.now() - t0;
       metric('summary', ms);
       store.set((st) => { st.ownerSummary = { text: j.text, at: Date.now(), model: j.model, ms: Math.round(ms) }; });
-      log('summary', '8 PM owner summary generated', { ms: Math.round(ms), ok: true, detail: `${j.model} + ${j.ttsError ? 'browser voice (' + j.ttsError + ')' : j.ttsModel}` });
-      const f = j.audio ? await decodeTo16k(base64ToBytes(j.audio)).catch(() => null) : null;
-      if (f) await playF32(f);
+      setBusy(false);
+      // Text is on screen now; the voice follows. Stop works at any point.
+      const stop = new AbortController();
+      setPlaying(stop);
+      const a = await fetch('/api/gemini', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'tts', text: j.text, voice: 'Kore' }) }).then((x) => x.json()).catch(() => ({}));
+      if (stop.signal.aborted) return;
+      log('summary', 'Owner summary', { ms: Math.round(performance.now() - t0), ok: true, detail: `${j.model} + ${a.audio ? a.ttsModel || 'Gemini voice' : 'browser voice'}` });
+      const f = a.audio ? await decodeTo16k(base64ToBytes(a.audio)).catch(() => null) : null;
+      if (stop.signal.aborted) return;
+      if (f) await playF32(f, 16000, stop.signal);
       else if ('speechSynthesis' in window) {
-        // Fallback when the free Gemini TTS quota is used up: the browser's own Hindi voice.
+        // Fallback when the free Gemini voice quota is used up: the browser's own Hindi voice.
         const u = new SpeechSynthesisUtterance(j.text);
         u.lang = 'hi-IN';
         u.rate = 1.02;
-        speechSynthesis.speak(u);
+        stop.signal.addEventListener('abort', () => speechSynthesis.cancel());
+        await new Promise((res) => { u.onend = res; u.onerror = res; speechSynthesis.speak(u); });
       }
+      setPlaying(null);
     } catch (e: any) {
-      setErr(e.message || 'Failed');
+      if (e?.name !== 'AbortError') setErr(e.message || 'Failed');
+      setPlaying(null);
     }
     setBusy(false);
   };
@@ -340,16 +353,22 @@ function Owner() {
     <div className="owner">
       <div className="stat-row">
         <Stat label="Sales today" v={inr(sales)} />
-        <Stat label="Cash collected" v={inr(cash)} />
+        <Stat label="Paid to shops" v={inr(cash)} />
         {approvals.length ? <Stat label="To approve" v={approvals.length} tone="warn" /> : <Stat label="At shop" v={s.drafts.filter((d) => ['awaiting_shopkeeper', 'shop_verified'].includes(d.status)).length} />}
       </div>
       <OrdersBoard />
       <h4>Today's summary</h4>
       <div className="summary-box">
         {!todays.length ? <Empty text="No orders today yet. The spoken summary is ready once your team books orders." /> : (
-          <button className="btn primary" onClick={summary} disabled={busy}>
-            <Icon name="play" size={15} /> {busy ? 'Munshi is preparing…' : 'Hear today\'s summary'}
-          </button>
+          playing ? (
+            <button className="btn" onClick={() => { playing.abort(); setPlaying(null); }}>
+              <Icon name="stop" size={15} /> Stop
+            </button>
+          ) : (
+            <button className="btn primary" onClick={summary} disabled={busy}>
+              <Icon name="play" size={15} /> {busy ? 'Writing summary…' : 'Hear today\'s summary'}
+            </button>
+          )
         )}
         {err && <div className="err">{err}</div>}
         {s.ownerSummary && (
@@ -415,7 +434,7 @@ function OrdersBoard() {
   return (
     <>
       <div className="ob-head">
-        <h4>Orders from your team</h4>
+        <h4>Orders</h4>
         {repIds.length > 1 && (
           <div className="filters rep-filter" aria-label="Orders by rep">
             <button className={repF === 'all' ? 'on' : ''} onClick={() => setRepF('all')}>All reps · {allOrders.length}</button>

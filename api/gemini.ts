@@ -113,7 +113,7 @@ export async function POST(req: Request): Promise<Response> {
                 text:
                   `You are Munshi, the voice clerk of ${b.company}. Write the 8 PM spoken summary for the owner, ${b.owner}. ` +
                   'Speak in warm, natural Hinglish (Roman script), max 90 words, like a trusted munshi talking. ' +
-                  'Cover: total orders and value, cash collected, which shops, anything pending/rejected/flagged, upcoming visits, and one smart suggestion (stock, credit risk). ' +
+                  'Cover: total orders and value, which shops, what the owner paid to shops (paidToShops, confirmed by the shopkeeper) and what is still to pay, anything pending/rejected/flagged, and one smart suggestion (stock, credit risk). The owner PAYS shops, never say cash was collected from shops. ' +
                   'Use ONLY facts from the data below; never invent shops, amounts or plans. ' +
                   'No markdown, no bullet points, numbers in Indian style (e.g. 12,500 rupaye).\n\nToday\'s data (JSON):\n' +
                   JSON.stringify(b.data),
@@ -121,17 +121,28 @@ export async function POST(req: Request): Promise<Response> {
             ],
           },
         ],
-      });
+      }, FAST_MODELS);
       const text = textOf(j).trim();
       const genMs = ms();
+      // Text first: the app shows it at once and asks for the voice separately (task 'tts'), so nothing waits on audio.
+      if (b.textOnly) return Response.json({ text, model, genMs, ms: ms() });
       let audio: { audio: string; mimeType: string; ttsModel: string } | null = null;
       let ttsError: string | undefined;
       try {
-        audio = await tts(key, `Say this like a warm, trusted shop accountant giving the evening report: ${text}`, b.voice || 'Kore');
+        audio = await tts(key, text, b.voice || 'Kore');
       } catch (e: any) {
         ttsError = e.message;
       }
       return Response.json({ text, model, ttsModel: TTS_MODEL, genMs, ms: ms(), ...(audio || {}), ttsError: ttsError ? 'Gemini voice quota used up for today' : undefined });
+    }
+
+    if (b.task === 'tts') {
+      try {
+        const audio = await tts(key, String(b.text || '').slice(0, 1500), b.voice || 'Kore');
+        return Response.json({ ...audio, ms: ms() });
+      } catch (e: any) {
+        return Response.json({ ttsError: 'Gemini voice quota used up for today', detail: e.message }, { status: 200 });
+      }
     }
 
     if (b.task === 'vision') {

@@ -91,11 +91,16 @@ export function RepVoice() {
   // One tap: connect and listen. Tap again (even while connecting): stop.
   const toggle = () => (offline && status !== 'live' ? recordOffline() : status === 'live' || status === 'connecting' ? live.stop() : start());
 
-  const send = (t: string) => {
+  // Typing works without tapping the mic first: it connects Munshi, then sends.
+  const send = async (t: string) => {
     if (!t.trim()) return;
-    if (status !== 'live') { setErr('Pehle mic dabaiye (session start karein).'); return; }
-    live.sendText(t.trim());
     setText('');
+    if (store.get().live.status !== 'live') {
+      await start();
+      for (let i = 0; i < 40 && store.get().live.status === 'connecting'; i++) await new Promise((r) => setTimeout(r, 250));
+      if (store.get().live.status !== 'live') return;
+    }
+    live.sendText(t.trim());
   };
 
   // Diary / bill photo → the same tick list as speaking (works with or without the mic on).
@@ -132,7 +137,7 @@ export function RepVoice() {
     }
   };
 
-  const orbState = offRec ? 'listening' : status === 'connecting' ? 'connecting' : status !== 'live' ? 'idle' : speaking ? 'speaking' : 'listening';
+  void speaking; void idled; void sentOff; void level;
 
   return (
     <div className="screen voice">
@@ -174,17 +179,9 @@ export function RepVoice() {
       <OrderList />
 
       <div className="dock">
-        <button id="mic-orb" className={`orb ${orbState}`} onClick={toggle} aria-pressed={status === 'live'} aria-label={status === 'live' ? 'Stop talking to Munshi' : 'Start talking to Munshi'} style={{ ['--lvl' as any]: level }}>
-          <span className="orb-ring" />
-          <span className="orb-core"><Icon name={status === 'live' || offRec ? 'stop' : 'mic'} size={26} /></span>
-        </button>
-        <div className="orb-caption" aria-live="polite">
-          {offRec && '📴 Recording offline note… tap to stop'}
-          {!offRec && orbState === 'idle' && (offline ? 'No signal: tap to save a voice note' : sentOff ? t('mic_sent') : idled ? t('mic_idled') : t('tap'))}
-          {orbState === 'connecting' && t('connecting')}
-          {!offRec && orbState === 'listening' && t('listening')}
-          {orbState === 'speaking' && t('speaking')}
-        </div>
+        {(offline || offRec) && status !== 'live' && (
+          <button className="btn-a offline-rec" onClick={toggle}>{offRec ? '■ Recording offline note… tap to stop' : '📴 No signal: tap to save a voice note'}</button>
+        )}
         {needPass && (
           <form className="pass-row" onSubmit={(e) => { e.preventDefault(); start(); }}>
             <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Demo passcode" type="password" />

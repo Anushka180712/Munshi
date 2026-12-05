@@ -174,7 +174,8 @@ export async function decodeTo16k(bytes: Uint8Array): Promise<Float32Array> {
   return r.getChannelData(0).slice();
 }
 
-export async function playF32(f: Float32Array, rate = 16000) {
+export async function playF32(f: Float32Array, rate = 16000, signal?: AbortSignal) {
+  if (signal?.aborted) return;
   const ctx = new AudioContext();
   const b = ctx.createBuffer(1, f.length, rate);
   b.copyToChannel(f as Float32Array<ArrayBuffer>, 0);
@@ -182,6 +183,6 @@ export async function playF32(f: Float32Array, rate = 16000) {
   s.buffer = b;
   s.connect(ctx.destination);
   s.start();
-  await new Promise((r) => (s.onended = r));
+  await new Promise((r) => { s.onended = r; signal?.addEventListener('abort', () => { try { s.stop(); } catch { /* already ended */ } r(null); }); });
   ctx.close();
 }

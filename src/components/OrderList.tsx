@@ -42,7 +42,8 @@ export function OrderList() {
   const [pick, setPick] = useState('');
   const [qty, setQ] = useState(1);
   const [err, setErr] = useState('');
-  const [open, setOpen] = useState(true);
+  const [open0, setOpen] = useState<boolean | null>(null);
+  const open = open0 ?? !!d?.items.length;
   const shopSel = useRef<HTMLSelectElement>(null);
   useEffect(() => { if (!err) return; const tm = setTimeout(() => setErr(''), 3500); return () => clearTimeout(tm); }, [err]);
   const products = s.products.filter((p) => !shop || shopSells(shop, p.sku));
