@@ -49,6 +49,12 @@ Shopkeeper tools:
 | `answer_payment` | Money received or not |
 | `answer_link` | Accept or deny a malik's link request |
 | `open_tab` | inbox, khata, items, me |
+| `my_khata` | Total due and recent khata lines |
+| `set_item` | Change stock, own price or company rate of an item |
+
+### Several things at once
+
+Both mics accept one sentence with several asks ("confirm kar do aur paise mil gaye", "Parle-G ka rate 560 aur stock 50 peti", "OK kar do aur uska cash de diya"). Munshi runs one tool after another in the order said, answers in one line, asks only about the unclear part, and never skips a part silently. "Uska/iska" after an OK pays that same order.
 
 When a new order, payment or link request reaches the shopkeeper while the mic is on, the app tells Munshi, and Munshi says it.
 

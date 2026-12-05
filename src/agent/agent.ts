@@ -209,6 +209,11 @@ const role = () => store.get().session?.role;
 const shopIdNow = () => { const se = store.get().session; return se?.role === 'shop' ? se.shopId : ''; };
 const B = (description: string) => ({ type: 'BOOLEAN', description });
 
+const MULTI = `
+SEVERAL THINGS AT ONCE
+- One sentence can ask for several things ("Apna Stores wala OK karo aur cash de diya", "confirm karo aur paise mil gaye", "khata kholo aur batao kitna baaki hai"). Do ALL of them, one tool call after another, in the order said. Then confirm everything in ONE short line.
+- If one part is unclear, do the clear parts and ask only about the unclear part.
+- Never skip a part silently. If a part cannot be done, say which part and why in a few words.`;
 const MALIK_TABS = ['munshi', 'orders', 'shops', 'khata', 'me'];
 const SHOP_TABS = ['inbox', 'khata', 'items', 'me'];
 
@@ -225,7 +230,7 @@ const malikExtra = [
   },
   {
     name: 'pay_order',
-    description: 'The malik paid a saved order (cash or UPI). The shopkeeper then says Received / Not received.',
+    description: 'The malik paid a saved order (cash or UPI). The shopkeeper then says Received / Not received. If the malik says "uska/iska" right after OK-ing an order, use that same order_id.',
     parameters: { type: 'OBJECT', properties: { order_id: S('Order id from my_orders'), mode: { type: 'STRING', enum: ['cash', 'upi'] } }, required: ['order_id', 'mode'] },
   },
 ];
@@ -276,6 +281,16 @@ const shopTools = [
     parameters: { type: 'OBJECT', properties: { accept: B('true to accept'), link_id: S('Link id from list_waiting; empty = all') }, required: ['accept'] },
   },
   {
+    name: 'my_khata',
+    description: 'The shop\'s own books: balance due, recent orders and payments. For "kitna baaki hai", "aaj kitne ka maal aaya", "pichla order kya tha".',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'set_item',
+    description: 'Change an item in the shop\'s price list: my price, company rate, stock (peti) or packs per peti ("Parle-G ka rate 560 kar do", "Monaco ka stock 20 peti").',
+    parameters: { type: 'OBJECT', properties: { item: S('Item name'), my_price: N('Shop\'s own price per peti'), company_rate: N('Company rate per peti'), stock_peti: N('Stock in peti'), packs_per_peti: N('Packs in one peti') }, required: ['item'] },
+  },
+  {
     name: 'open_tab',
     description: 'Open a screen ("khata dikhao", "mere items kholo").',
     parameters: { type: 'OBJECT', properties: { tab: { type: 'STRING', enum: SHOP_TABS, description: 'inbox = orders and payments, khata = books, items = my prices and stock, me = my shop' } }, required: ['tab'] },
@@ -289,7 +304,9 @@ export function instructionFor() {
 ONE MIC FOR THE WHOLE APP
 - The malik may be on any screen. "orders dikhao", "khata kholo", "dukaanein" → open_tab. Say it in 2-3 words.
 - "Apna Stores wala chalega / OK kar do" for an order the shopkeeper changed → my_orders, then commit_entry with that order_id. "Cancel kar do" → cancel_entry.
-- "Apna Stores ko cash de diya" / "UPI kar diya" → my_orders, then pay_order. Say that the shopkeeper will confirm.`;
+- "Apna Stores ko cash de diya" / "UPI kar diya" → my_orders, then pay_order. Say that the shopkeeper will confirm.
+- "OK kar do aur uska/iska cash de diya" in one sentence → pay_order for THE SAME order_id you just committed, never another due order. If a shop has several due orders and the malik did not say which, ask which one.
+- "Kitna baaki hai", "aaj kitna becha" → query_books.${MULTI}`;
   const s = store.get();
   const se = s.session as { name: string; shopId: string } | undefined;
   const shop = s.shops.find((x) => x.id === se?.shopId);
@@ -306,6 +323,8 @@ ORDERS
 PAYMENTS: "paise mil gaye" → answer_payment received true; "nahi mile" → false.
 LINKS: "haan jod do" → answer_link accept true; "mana karo" → false.
 SCREENS: "khata dikhao", "mere items", "inbox" → open_tab.
+BOOKS: "kitna baaki hai", "pichla order" → my_khata.
+PRICE LIST: "Parle-G ka rate 560 kar do", "stock 20 peti" → set_item.${MULTI}
 Messages starting with [EVENT] come from the app (a new order or payment arrived). Tell the shopkeeper in one short line and ask what to do.
 Never confirm, change or answer anything the shopkeeper did not say.`;
 }
@@ -367,6 +386,30 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
       const sh = s.shops.find((x) => x.id === shopId)!;
       api.recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: sh.gps, transcript: String(args.reason || ''), intent: 'no', verified: false, reason: String(args.reason || 'Shopkeeper said no') });
       return { ok: true };
+    }
+    case 'my_khata': {
+      const sh = s.shops.find((x) => x.id === shopId)!;
+      return {
+        balance_due: sh.balance,
+        recent_orders: s.drafts.filter((d) => d.shopId === shopId && d.status === 'committed').slice(-5).map((d) => ({ from: who(d.repId), total: d.orderTotal, items: d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.unit} ${i.name}`), paid: api.orderPay(d).status === 'received' })),
+        recent_payments: s.payments.filter((p) => p.shopId === shopId).slice(-5).map((p) => ({ amount: p.amount, mode: p.mode, status: p.status })),
+      };
+    }
+    case 'set_item': {
+      const q = String(args.item || '').toLowerCase();
+      const p = s.products.find((x) => x.name.toLowerCase() === q) || s.products.find((x) => x.name.toLowerCase().includes(q) || x.aliases.some((a) => a.toLowerCase().includes(q)));
+      if (!p) return { ok: false, error: 'Item not found in the price list' };
+      if (args.stock_peti != null || args.packs_per_peti != null) api.saveStock([{ sku: p.sku, packsPerPeti: args.packs_per_peti != null ? Number(args.packs_per_peti) : p.packsPerPeti, stockPeti: args.stock_peti != null ? Number(args.stock_peti) : p.stockPeti }]);
+      if (args.my_price != null || args.company_rate != null) {
+        const sh = s.shops.find((x) => x.id === shopId)!;
+        const cat = [...(sh.catalog || s.products.map((x) => ({ sku: x.sku, rate: x.ratePerPeti, discountPct: 0 })))];
+        const i = cat.findIndex((c) => c.sku === p.sku);
+        const cur = i >= 0 ? cat[i] : { sku: p.sku, rate: p.ratePerPeti, discountPct: 0 };
+        const next = { ...cur, ...(args.my_price != null ? { rate: Number(args.my_price), discountPct: 0 } : {}), ...(args.company_rate != null ? { listRate: Number(args.company_rate) } : {}) };
+        if (i >= 0) cat[i] = next; else cat.push(next);
+        api.saveCatalog(shopId, cat);
+      }
+      return { ok: true, item: p.name };
     }
     case 'note_order': { const d = myDraft(String(args.order_id)); if (!d) return { ok: false, error: 'No such order' }; api.addMessage(d.id, 'shop', String(args.text || '')); return { ok: true }; }
     case 'answer_payment': {
