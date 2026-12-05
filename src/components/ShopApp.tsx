@@ -513,10 +513,13 @@ export function ShopItems({ shopId }: { shopId: string }) {
     })
   );
   const [ok, setOk] = useState(false);
+  const [base, setBase] = useState(() => JSON.stringify(rows));
+  const changed = rows.filter((r, i) => JSON.stringify(r) !== JSON.stringify(JSON.parse(base)[i])).length;
   const timer = useRef<number>();
   const save = () => {
     saveStock(rows.map(({ sku, packs, stock }) => ({ sku, packsPerPeti: packs, stockPeti: stock })));
     saveCatalog(shopId, rows.filter((r) => r.on).map(({ sku, rate, discountPct, listRate }) => ({ sku, rate, discountPct, ...(listRate !== products.find((p) => p.sku === sku)?.ratePerPeti ? { listRate } : {}) })));
+    setBase(JSON.stringify(rows));
     setOk(true);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOk(false), 1800);
@@ -524,7 +527,7 @@ export function ShopItems({ shopId }: { shopId: string }) {
   return (
     <div className="screen pad">
       <h3 className="sec-h">{t('my_items')}</h3>
-      <p className="muted small">{t('final_say')}</p>
+      <p className="muted small">{t('final_say')} {t('items_help')}</p>
       <ul className="items">
         {rows.map((r, i) => {
           const p = products.find((x) => x.sku === r.sku)!;
@@ -540,7 +543,11 @@ export function ShopItems({ shopId }: { shopId: string }) {
           );
         })}
       </ul>
-      <button className="btn-a ok big sticky-save" onClick={save}>{ok ? `✓ ${t('saved')}` : t('save')}</button>
+      <div className="sticky-save">
+        {changed > 0
+          ? <button className="btn-a ok big" onClick={save}>{t('save_changes')} ({changed})</button>
+          : <div className={`save-state ${ok ? 'ok' : ''}`}>{ok ? `✓ ${t('saved_note')}` : t('all_saved')}</div>}
+      </div>
     </div>
   );
 }

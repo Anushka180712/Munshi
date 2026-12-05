@@ -36,10 +36,11 @@ export function LiveMic({ shopId }: { shopId?: string }) {
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`live-mic ${st.status} ${on || err ? 'docked' : 'floating'}`}>
-      {(on || err) && (
+    <div className={`live-mic ${st.status} docked`}>
+      {(
+
         <div className="live-mic-cap" aria-live="polite">
-          {err ? <b>{err}</b> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
+          {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
         </div>
       )}
       <button className="live-mic-btn" onClick={toggle} aria-pressed={on} aria-label={on ? 'Stop Munshi' : 'Talk to Munshi'}>
