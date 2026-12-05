@@ -147,7 +147,7 @@ export function lookupProducts(names: string[], shopId?: string) {
       name: p.name,
       rate_per_peti: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti,
       packs_per_peti: p.packsPerPeti,
-      stock_peti: p.stockPeti,
+      stock_peti: Math.floor(p.stockPeti),
       ...(p.stockPeti === 0 ? { warning: 'OUT OF STOCK — cannot be ordered today. Tell the rep and suggest an alternative.' } : {}),
     };
   });
@@ -156,7 +156,8 @@ export function lookupProducts(names: string[], shopId?: string) {
 // ───────────────────────── prepare_entry ─────────────────────────
 type PrepareArgs = {
   shop_id: string;
-  items: { sku: string; qty_peti?: number; qty?: number; unit?: 'peti' | 'packet' }[];
+  items: { sku: string; qty_peti?: number; qty?: number; unit?: 'peti' | 'packet'; rate_per_peti?: number; discount_pct?: number }[];
+  discount_pct?: number;
   payment_amount?: number;
   payment_mode?: 'cash' | 'upi' | 'cheque' | 'none';
   next_visit_date?: string;
@@ -183,12 +184,15 @@ export function prepareEntry(a: PrepareArgs) {
     if (!(qty > 0)) { problems.push(`Quantity for ${p.name} is not clear`); continue; }
     if (p.stockPeti === 0) { problems.push(`${p.name} is out of stock`); continue; }
     if (!shopSells(shop, p.sku)) { problems.push(`${shop.name} does not take ${p.name}`); continue; }
-    const stock = unit === 'peti' ? p.stockPeti : p.stockPeti * p.packsPerPeti;
+    const stock = unit === 'peti' ? Math.floor(p.stockPeti) : Math.floor(p.stockPeti * p.packsPerPeti);
     if (qty > stock) problems.push(`Only ${stock} ${unit} of ${p.name} in stock (asked ${qty})`);
     const q = Math.min(qty, stock);
     // Shopkeeper's own price list wins (their agreed rate and discount for this item).
     const c = shop.catalog?.find((x) => x.sku === p.sku);
-    const petiRate = (c?.rate ?? p.ratePerPeti) * (1 - (c?.discountPct ?? 0) / 100);
+    // A price agreed by voice for this order ("Parle-G 550 mein", "5% kam") beats the price list.
+    const agreed = Number(it.rate_per_peti) > 0 ? Number(it.rate_per_peti) : undefined;
+    const disc = Math.min(50, Math.max(0, Number(it.discount_pct ?? a.discount_pct ?? 0)));
+    const petiRate = (agreed ?? (c?.rate ?? p.ratePerPeti) * (1 - (c?.discountPct ?? 0) / 100)) * (1 - disc / 100);
     const rate = unit === 'peti' ? Math.round(petiRate) : Math.round((petiRate / p.packsPerPeti) * 100) / 100;
     items.push({ sku: p.sku, name: p.name, qty: q, unit, rate, amount: Math.round(q * rate), packs: unit === 'peti' ? q * p.packsPerPeti : q });
   }
@@ -827,7 +831,7 @@ export function addOwnProduct(name: string, rate: number, packsPerPeti = 1) {
 
 /** Shopkeeper corrects pack size and stock (in peti) for items. */
 export function saveStock(rows: { sku: string; packsPerPeti: number; stockPeti: number }[]) {
-  store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti * 100) / 100; (p as any).updatedAt = Date.now(); } }));
+  store.set((st) => rows.forEach((r) => { const p = st.products.find((x) => x.sku === r.sku); if (p && r.packsPerPeti > 0 && r.stockPeti >= 0) { p.packsPerPeti = Math.round(r.packsPerPeti); p.stockPeti = Math.round(r.stockPeti); (p as any).updatedAt = Date.now(); } }));
 }
 
 export function pinShop(shopId: string, gps: { lat: number; lng: number }, area?: string) {

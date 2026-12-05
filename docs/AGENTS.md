@@ -50,7 +50,11 @@ Shopkeeper tools:
 | `answer_link` | Accept or deny a malik's link request |
 | `open_tab` | inbox, khata, items, me |
 | `my_khata` | Total due and recent khata lines |
-| `set_item` | Change stock, own price or company rate of an item |
+| `set_item` | Add an item, or change its stock, own price, company rate or discount % |
+
+### Price and discount by voice
+
+The business can agree a price or a % discount while ordering (`prepare_entry` takes `rate_per_peti` and `discount_pct`). The shop can confirm with its own price or a discount (`confirm_order` takes `prices` and `discount_pct`); a changed price goes back to the business for the final OK. Munshi never re-asks something already said ("10 packet biscuit" then "Parle-G" is 10 packets of Parle-G).
 
 ### Several things at once
 

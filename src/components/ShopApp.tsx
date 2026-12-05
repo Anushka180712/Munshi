@@ -69,12 +69,10 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
         </div>
       ))}
 
-      <h3 className="sec-h">{t('waiting_orders')}</h3>
-      {!open.length && <div className="empty-card">{t('nothing_waiting')}</div>}
+      {/* One Orders section: new orders to confirm on top, then the recent ones. */}
+      <h3 className="sec-h">{t('orders')}</h3>
+      {!open.length && !recent.length && <div className="empty-card">{t('nothing_waiting')}</div>}
       {open.map((d) => <ConfirmCard key={d.id} d={d} shopId={shopId} repName={repName(d.repId)} />)}
-
-
-      {recent.length > 0 && <h3 className="sec-h">{t('orders')}</h3>}
       {recent.map((d) => <OrderRow key={d.id} d={d} />)}
     </div>
   );
@@ -502,7 +500,7 @@ export function ShopItems({ shopId }: { shopId: string }) {
   type Row = { sku: string; rate: number; discountPct: number; listRate: number; packs: number; stock: number };
   const rowOf = (p: (typeof products)[number], c?: { rate: number; discountPct?: number; listRate?: number }): Row =>
     // Show the final price (old discount % folded in) — the shopkeeper just types the price they want.
-    ({ sku: p.sku, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti, packs: p.packsPerPeti, stock: p.stockPeti });
+    ({ sku: p.sku, rate: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti, discountPct: 0, listRate: c?.listRate ?? p.ratePerPeti, packs: p.packsPerPeti, stock: Math.max(0, Math.round(p.stockPeti)) });
   // Only what the shopkeeper added. Nothing is filled in for them.
   const [rows, setRows] = useState<Row[]>(() => (shop.catalog || []).map((c) => { const p = products.find((x) => x.sku === c.sku); return p ? rowOf(p, c) : null; }).filter(Boolean) as Row[]);
   const [ok, setOk] = useState(false);
@@ -511,6 +509,8 @@ export function ShopItems({ shopId }: { shopId: string }) {
   const timer = useRef<number>();
   const [q, setQ] = useState('');
   const [newRate, setNewRate] = useState('');
+  const [newList, setNewList] = useState('');
+  const [newStock, setNewStock] = useState('');
   const [err, setErr] = useState('');
   const add = () => {
     setErr('');
@@ -524,8 +524,11 @@ export function ShopItems({ shopId }: { shopId: string }) {
       p = addOwnProduct(name, rate);
     }
     if (rows.some((r) => r.sku === p!.sku)) { setErr(`${p.name}: ${t('already_added')}`); return; }
-    setRows([rowOf(p, newRate ? { rate: Math.round(+newRate) } : undefined), ...rows]);
-    setQ(''); setNewRate('');
+    const row = rowOf(p, newRate ? { rate: Math.round(+newRate) } : undefined);
+    if (newList) row.listRate = Math.round(+newList); else if (!hit && newRate) row.listRate = Math.round(+newRate);
+    if (newStock !== '') row.stock = Math.max(0, Math.round(+newStock));
+    setRows([row, ...rows]);
+    setQ(''); setNewRate(''); setNewList(''); setNewStock('');
   };
   const save = () => {
     saveStock(rows.map(({ sku, packs, stock }) => ({ sku, packsPerPeti: packs, stockPeti: stock })));
@@ -542,8 +545,14 @@ export function ShopItems({ shopId }: { shopId: string }) {
       <form className="add-item card" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input list="shop-add-items" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('add_item_hint')} aria-label={t('add_item_hint')} />
         <datalist id="shop-add-items">{products.filter((p) => !rows.some((r) => r.sku === p.sku)).map((p) => <option key={p.sku} value={p.name} />)}</datalist>
-        {!!q.trim() && !known && <input type="number" inputMode="numeric" min={1} value={newRate} onChange={(e) => setNewRate(e.target.value)} placeholder={t('my_price') + ' ₹'} aria-label={t('my_price')} />}
         <button className="btn-a ok" disabled={!q.trim()}>+ {t('add')}</button>
+        {!!q.trim() && (
+          <div className="add-fields">
+            <label>{t('stock')} (peti)<input type="number" inputMode="numeric" min={0} value={newStock} onChange={(e) => setNewStock(e.target.value)} placeholder={known ? String(Math.round(products.find((p) => p.name.toLowerCase() === q.trim().toLowerCase())!.stockPeti)) : '0'} /></label>
+            <label>{t('list_price')} ₹<input type="number" inputMode="numeric" min={0} value={newList} onChange={(e) => setNewList(e.target.value)} placeholder={known ? String(products.find((p) => p.name.toLowerCase() === q.trim().toLowerCase())!.ratePerPeti) : ''} /></label>
+            <label>{t('my_price')} ₹<input type="number" inputMode="numeric" min={0} value={newRate} onChange={(e) => setNewRate(e.target.value)} placeholder={known ? String(products.find((p) => p.name.toLowerCase() === q.trim().toLowerCase())!.ratePerPeti) : t('required')} /></label>
+          </div>
+        )}
         {err && <div className="err">{err}</div>}
       </form>
       {!rows.length && <div className="empty-card">{t('no_items_yet')}</div>}

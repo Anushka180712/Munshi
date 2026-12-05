@@ -84,8 +84,9 @@ export const toolDeclarations = [
         draft_id: S('Pass the existing draft_id when correcting an entry'),
         items: {
           type: 'ARRAY',
-          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' } }, required: ['sku', 'qty', 'unit'] },
+          items: { type: 'OBJECT', properties: { sku: S('From lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' }, rate_per_peti: N('Only if a price per peti was agreed by voice for this order'), discount_pct: N('Only if a % discount was said for this item') }, required: ['sku', 'qty', 'unit'] },
         },
+        discount_pct: N('Only if a % discount was said for the whole order ("sab pe 5% kam")'),
         payment_amount: N('Money received now in rupees (0 if none)'),
         payment_mode: { type: 'STRING', enum: ['cash', 'upi', 'cheque', 'none'] },
         next_visit_date: S('ISO date YYYY-MM-DD of next visit, if mentioned'),
@@ -212,6 +213,12 @@ const B = (description: string) => ({ type: 'BOOLEAN', description });
 const MULTI = `
 NAMES WHEN YOU SPEAK
 - In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi".
+REMEMBER WHAT WAS SAID
+- Never ask again for something already said in this conversation. "10 packet biscuit" then "Parle-G" means 10 packets of Parle-G: use it, don't ask "kitna?".
+- When listing choices, keep it short and include what you already know ("10 packet: Parle-G ya Hide & Seek?").
+PRICE AND DISCOUNT BY VOICE
+- Business: "Parle-G 550 mein de do" → prepare_entry with rate_per_peti for that item. "5% discount" / "sab pe 5% kam" → discount_pct (item or whole order). Read back the new total.
+- Shop: confirming with "550 laga do" or "5% kam karke confirm" → confirm_order with prices / discount_pct. "Mere paas Parle-G 50 peti hai 560 ka, 5% discount" → set_item (stock_peti, my_price, discount_pct). A new item gets added to My items.
 SEVERAL THINGS AT ONCE
 - One sentence can ask for several things ("Apna Stores wala OK karo aur cash de diya", "confirm karo aur paise mil gaye", "khata kholo aur batao kitna baaki hai"). Do ALL of them, one tool call after another, in the order said. Then confirm everything in ONE short line.
 - If one part is unclear, do the clear parts and ask only about the unclear part.
@@ -250,8 +257,8 @@ const shopTools = [
   },
   {
     name: 'confirm_order',
-    description: 'Shopkeeper says yes to an order as it is ("haan theek hai", "confirm", "bhej do maal").',
-    parameters: { type: 'OBJECT', properties: { order_id: S('Order id from list_waiting'), said: S('What they said') }, required: ['order_id'] },
+    description: 'Shopkeeper says yes to an order ("haan theek hai", "confirm", "bhej do maal"), optionally with their own price or a discount ("Parle-G 550 laga do", "5% kam kar do").',
+    parameters: { type: 'OBJECT', properties: { order_id: S('Order id from list_waiting'), said: S('What they said'), prices: { type: 'ARRAY', items: { type: 'OBJECT', properties: { item: S('Item name as in the order'), rate: N('New price per peti') }, required: ['item', 'rate'] } }, discount_pct: N('Discount % on the whole order, if said') }, required: ['order_id'] },
   },
   {
     name: 'change_order',
@@ -294,8 +301,8 @@ const shopTools = [
   },
   {
     name: 'set_item',
-    description: 'Change an item in the shop\'s price list: my price, company rate, stock (peti) or packs per peti ("Parle-G ka rate 560 kar do", "Monaco ka stock 20 peti").',
-    parameters: { type: 'OBJECT', properties: { item: S('Item name'), my_price: N('Shop\'s own price per peti'), company_rate: N('Company rate per peti'), stock_peti: N('Stock in peti'), packs_per_peti: N('Packs in one peti') }, required: ['item'] },
+    description: 'Add or change an item in the shop\'s own list: my price, company rate, discount %, stock (peti) or packs per peti ("Parle-G ka rate 560 kar do", "mere paas Monaco 20 peti hai 600 ka", "Bourbon pe 5% discount"). A new item is added to My items.',
+    parameters: { type: 'OBJECT', properties: { item: S('Item name'), my_price: N('Shop\'s own price per peti'), company_rate: N('Company rate per peti'), discount_pct: N('Standing discount % on this item'), stock_peti: N('Stock in peti'), packs_per_peti: N('Packs in one peti') }, required: ['item'] },
   },
   {
     name: 'open_tab',
@@ -387,8 +394,12 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
       const d = myDraft(String(args.order_id));
       if (!d || d.status !== 'awaiting_shopkeeper') return { ok: false, error: 'No such order waiting' };
       const sh = s.shops.find((x) => x.id === shopId)!;
-      api.recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: sh.gps, transcript: String(args.said || ''), intent: 'yes', verified: true, reason: 'Shopkeeper said yes to Munshi in their own app' });
-      return { ok: true, say: 'Confirmed. It will be saved in the books.' };
+      // Price said by voice while confirming: "Parle-G 550 laga do", "5% discount de do".
+      const edits = ((args.prices || []) as { item: string; rate: number }[]).map((x) => ({ sku: matchItem(d, String(x.item))?.sku || '', rate: Number(x.rate) })).filter((x) => x.sku && x.rate > 0);
+      const disc = Math.min(50, Math.max(0, Number(args.discount_pct) || 0));
+      api.recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: sh.gps, transcript: String(args.said || ''), intent: 'yes', verified: true, reason: 'Shopkeeper said yes to Munshi in their own app' }, edits, disc);
+      const after = store.get().drafts.find((x) => x.id === d.id)!;
+      return { ok: true, total: after.orderTotal, say: edits.length || disc ? `Confirmed with the new price. Total ${after.orderTotal}.` : 'Confirmed. It will be saved in the books.' };
     }
     case 'change_order': {
       const d = myDraft(String(args.order_id));
@@ -415,20 +426,33 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
       };
     }
     case 'set_item': {
-      const q = String(args.item || '').toLowerCase();
-      const p = s.products.find((x) => x.name.toLowerCase() === q) || s.products.find((x) => x.name.toLowerCase().includes(q) || x.aliases.some((a) => a.toLowerCase().includes(q)));
-      if (!p) return { ok: false, error: 'Item not found in the price list' };
-      if (args.stock_peti != null || args.packs_per_peti != null) api.saveStock([{ sku: p.sku, packsPerPeti: args.packs_per_peti != null ? Number(args.packs_per_peti) : p.packsPerPeti, stockPeti: args.stock_peti != null ? Number(args.stock_peti) : p.stockPeti }]);
-      if (args.my_price != null || args.company_rate != null) {
+      // Loose match: "Hide and Seek 100g" = "Hide & Seek 100g"; the shop's own items first.
+      const norm = (x: string) => x.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+      const q = norm(String(args.item || ''));
+      const mine = new Set((s.shops.find((x) => x.id === shopId)?.catalog || []).map((c) => c.sku));
+      const names = (x: (typeof s.products)[number]) => [x.name, ...x.aliases].map(norm).filter(Boolean);
+      const score = (x: (typeof s.products)[number]) => Math.max(0, ...names(x).map((n) => (n === q ? 3 : q.includes(n) || n.includes(q) ? 2 : n.split(' ').filter((w) => w.length > 2 && q.split(' ').includes(w)).length >= 2 ? 1 : 0)));
+      const ranked = s.products.map((x) => ({ x, sc: score(x) + (mine.has(x.sku) ? 0.5 : 0) })).filter((r) => r.sc >= 1).sort((a, b) => b.sc - a.sc);
+      let p = ranked[0]?.x;
+      if (!p) {
+        // A new item the shop sells: needs at least its price.
+        if (args.my_price == null) return { ok: false, error: 'New item. Ask its price per peti.' };
+        p = api.addOwnProduct(String(args.item), Number(args.my_price), args.packs_per_peti != null ? Number(args.packs_per_peti) : 1) as any;
+      }
+      const it = p!;
+      const sh0 = s.shops.find((x) => x.id === shopId)!;
+      const inList = !!sh0.catalog?.some((c) => c.sku === p!.sku);
+      if (args.stock_peti != null || args.packs_per_peti != null) api.saveStock([{ sku: it.sku, packsPerPeti: args.packs_per_peti != null ? Number(args.packs_per_peti) : it.packsPerPeti, stockPeti: args.stock_peti != null ? Number(args.stock_peti) : it.stockPeti }]);
+      if (args.my_price != null || args.company_rate != null || args.discount_pct != null || !inList) {
         const sh = s.shops.find((x) => x.id === shopId)!;
         const cat = [...(sh.catalog || [])];
-        const i = cat.findIndex((c) => c.sku === p.sku);
-        const cur = i >= 0 ? cat[i] : { sku: p.sku, rate: p.ratePerPeti, discountPct: 0 };
-        const next = { ...cur, ...(args.my_price != null ? { rate: Number(args.my_price), discountPct: 0 } : {}), ...(args.company_rate != null ? { listRate: Number(args.company_rate) } : {}) };
+        const i = cat.findIndex((c) => c.sku === it.sku);
+        const cur = i >= 0 ? cat[i] : { sku: it.sku, rate: it.ratePerPeti, discountPct: 0 };
+        const next = { ...cur, ...(args.my_price != null ? { rate: Number(args.my_price), discountPct: 0 } : {}), ...(args.company_rate != null ? { listRate: Number(args.company_rate) } : {}), ...(args.discount_pct != null ? { discountPct: Math.min(50, Math.max(0, Number(args.discount_pct))) } : {}) };
         if (i >= 0) cat[i] = next; else cat.push(next);
         api.saveCatalog(shopId, cat);
       }
-      return { ok: true, item: p.name };
+      return { ok: true, item: p!.name, added: !inList };
     }
     case 'note_order': { const d = myDraft(String(args.order_id)); if (!d) return { ok: false, error: 'No such order' }; api.addMessage(d.id, 'shop', String(args.text || '')); return { ok: true }; }
     case 'answer_payment': {
