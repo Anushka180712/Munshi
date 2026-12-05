@@ -146,7 +146,7 @@ export function OrderList() {
             <button className="btn-a ok big" onClick={send}><Icon name="send" size={16} /> {t('send_list')}</button>
           )}
           {d && d.status !== 'draft' && d.status !== 'shop_verified' && (
-            <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}{d.receiptId ? ` · ${d.receiptId}` : ''}</span><HaanSteps d={d} /></div>
+            <div className="ol-status"><span className={`chip st-${d.status}`}>{d.status === 'committed' ? '✓ ' : ''}{t(STATUS_KEY[d.status])}</span><HaanSteps d={d} /></div>
           )}
           {d && d.ownerApproval?.reason.startsWith('Over') && !['committed', 'cancelled'].includes(d.status) && (
             <div className="note small">⚠ {d.ownerApproval.status === 'approved' ? t('over_ok') : t('over_wait')}</div>
