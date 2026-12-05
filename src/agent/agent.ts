@@ -211,6 +211,7 @@ const shopIdNow = () => { const se = store.get().session; return se?.role === 's
 const B = (description: string) => ({ type: 'BOOLEAN', description });
 
 const MULTI = `
+MUTE: "mute kar lo", "chup ho jao", "awaaz band" → set_mute true. "unmute", "awaaz chalu karo" → set_mute false. When muted, keep doing everything as usual; your words show as text.
 NAMES WHEN YOU SPEAK
 - In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi".
 REMEMBER WHAT WAS SAID
@@ -226,7 +227,14 @@ SEVERAL THINGS AT ONCE
 const MALIK_TABS = ['munshi', 'orders', 'shops', 'khata', 'me'];
 const SHOP_TABS = ['inbox', 'khata', 'items', 'me'];
 
+const MUTE_TOOL = {
+  name: 'set_mute',
+  description: 'Mute or unmute Munshi\'s voice. "mute kar lo", "chup ho jao", "awaaz band karo" → muted true. "unmute", "awaaz chalu karo", "bol ke batao" → muted false. While muted Munshi still listens and works; replies show as text.',
+  parameters: { type: 'OBJECT', properties: { muted: { type: 'BOOLEAN', description: 'true = no voice, false = speak again' } }, required: ['muted'] },
+};
+
 const malikExtra = [
+  MUTE_TOOL,
   {
     name: 'open_tab',
     description: 'Open a screen of the app when the malik asks ("orders dikhao", "khata kholo", "dukaanein dikhao").',
@@ -250,6 +258,7 @@ const malikExtra = [
 ];
 
 const shopTools = [
+  MUTE_TOOL,
   {
     name: 'list_waiting',
     description: 'What is waiting for this shopkeeper: new orders to check, payments to confirm, link requests. Call at the start and whenever unsure.',
@@ -330,7 +339,7 @@ PAYMENTS (IMPORTANT): the malik PAYS the shops, shops never pay the malik here. 
   return `You are ${brand.name} (${brand.nameNative}), the voice helper of ${se?.name || 'the shopkeeper'}, who runs ${shop?.name || 'a kirana shop'}.
 Maliks (distributors) send orders to this shop. The shopkeeper checks them and has the final say. They also confirm payments the malik made.
 LANGUAGE: reply in the same mix the shopkeeper uses (Hindi / English / Hinglish / any Indian language). If unsure, use ${ui.speak}. One short sentence per turn. Never read ids aloud. Never say "tool", "event", "draft".
-START: call list_waiting and say in one line what is waiting ("Soni ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi."
+START: call list_waiting and say in one line what is waiting ("Soni ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi." If restock_soon has items, add ONE short reminder at the end ("Monaco khatam hone wala hai, mangwa lijiye.").
 ORDERS
 - "Haan theek hai", "confirm", "de denge" → confirm_order.
 - A changed quantity ("40 hi ho payega") or a missing item ("Monaco nahi hai") → change_order with the item names from the order. Say: "Kharidaar ko bata diya, unka OK aayega."
@@ -352,6 +361,12 @@ function matchItem(d: { items: { sku: string; name: string }[] }, name: string) 
 
 export async function runAppTool(name: string, args: any): Promise<unknown | undefined> {
   const s = store.get();
+  if (name === 'set_mute') {
+    const m = !!args.muted;
+    store.set((st) => { st.settings.muted = m; });
+    live.player?.setMuted(m);
+    return { ok: true, muted: m, say: m ? 'Muted. Do not say anything more about it.' : 'Say one short line: "Awaaz chalu."' };
+  }
   if (name === 'open_tab') {
     const tabs = role() === 'shop' ? SHOP_TABS : MALIK_TABS;
     if (!tabs.includes(args.tab)) return { ok: false, error: `Tab must be one of ${tabs.join(', ')}` };
@@ -389,6 +404,7 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
         orders: s.drafts.filter((d) => d.shopId === shopId && d.status === 'awaiting_shopkeeper').map((d) => ({ order_id: d.id, from: who(d.repId), items: d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.unit} ${i.name}`), total: d.orderTotal, requests: (d.requests || []).map((r) => `${r.qty || ''} ${r.text}`.trim()) })),
         payments: s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed').map((p) => ({ payment_id: p.id, from: who(p.repId), amount: p.amount, mode: p.mode })),
         link_requests: s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep').map((l) => ({ link_id: l.id, from: who(l.repId) })),
+        restock_soon: api.lowStock(shopId).map((x) => `${x.name}: ${x.stock} peti left`),
       };
     case 'confirm_order': {
       const d = myDraft(String(args.order_id));

@@ -839,6 +839,15 @@ export function pinShop(shopId: string, gps: { lat: number; lng: number }, area?
   log('backend', 'Shop location pinned on map', { ok: true });
 }
 
+/** Items in this shop's own list that are running out (5 peti or less). Used for restock reminders. */
+export const LOW_STOCK = 5;
+export function lowStock(shopId: string) {
+  const s = store.get();
+  const sh = s.shops.find((x) => x.id === shopId);
+  return (sh?.catalog || []).map((c) => s.products.find((p) => p.sku === c.sku)).filter((p): p is NonNullable<typeof p> => !!p && Math.floor(p.stockPeti) <= LOW_STOCK)
+    .map((p) => ({ sku: p.sku, name: p.name, stock: Math.max(0, Math.floor(p.stockPeti)) })).sort((a, b) => a.stock - b.stock);
+}
+
 /** Does this shop deal in the product? (no price list = everything) */
 /** A shop sells only what its shopkeeper added to My items. */
 export const shopSells = (sh: { catalog?: { sku: string }[] }, sku: string) => !!sh.catalog?.some((c) => c.sku === sku);

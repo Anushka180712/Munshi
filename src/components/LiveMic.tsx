@@ -9,6 +9,8 @@ export function LiveMic({ shopId, children }: { shopId?: string; children?: Reac
   const last = useStore((s) => [...s.transcript].reverse().find((x) => x.who === 'munshi' && x.text)?.text || '');
   const [err, setErr] = useState('');
   const on = st.status === 'live' || st.status === 'connecting';
+  const muted = useStore((s) => !!s.settings.muted);
+  const setMuted = (m: boolean) => { store.set((s) => { s.settings.muted = m; }); live.player?.setMuted(m); };
 
   const toggle = async () => {
     setErr('');
@@ -41,6 +43,11 @@ export function LiveMic({ shopId, children }: { shopId?: string; children?: Reac
         <div className="live-mic-cap" aria-live="polite">
           {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
         </div>
+      )}
+      {(on || muted) && (
+        <button className={`mute-btn ${muted ? 'on' : ''}`} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? 'Unmute Munshi' : 'Mute Munshi'} title={muted ? 'Muted · tap to hear Munshi' : 'Mute Munshi'}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" />{muted ? <path d="M22 9l-6 6M16 9l6 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}</svg>
+        </button>
       )}
       <button className="live-mic-btn" onClick={toggle} aria-pressed={on} aria-label={on ? 'Stop Munshi' : 'Talk to Munshi'}>
         {st.status === 'connecting' ? '…' : <Icon name={on ? 'x' : 'mic'} size={22} />}

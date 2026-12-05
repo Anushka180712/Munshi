@@ -102,6 +102,7 @@ export class Player {
     this.analyser.fftSize = 256;
     this.gain.connect(this.analyser).connect(this.ctx.destination);
   }
+  setMuted(m: boolean) { this.gain.gain.value = m ? 0 : 1; }
   get playing() {
     return this.sources.size > 0;
   }

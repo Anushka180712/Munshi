@@ -113,7 +113,7 @@ export type State = {
   payments: { id: string; shopId: string; amount: number; mode: 'cash' | 'upi' | 'cheque'; status: 'claimed' | 'received' | 'rejected'; at: number; by: 'shop' | 'rep' | 'malik'; repId?: string; receivedAt?: number; updatedAt?: number; /** the order this money is for */ draftId?: string }[];
   // ── this device only ──
   session?: Session;
-  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean };
+  settings: { location: LocationKey; network: NetworkKey; speakerThreshold: number; kiranaNoise: boolean; counterNoise: boolean; lang: LangKey; textScale: number; autoLang: boolean; langChosen?: boolean; /** Munshi keeps listening and writing, but does not speak */ muted?: boolean };
   live: { status: 'idle' | 'connecting' | 'live' | 'error'; model?: string; speaking?: boolean; listening?: boolean; idled?: boolean; sent?: boolean };
   transcript: { id: string; who: 'rep' | 'munshi' | 'system'; text: string; at: number; final?: boolean }[];
   activeDraftId?: string;

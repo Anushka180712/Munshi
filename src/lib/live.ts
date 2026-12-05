@@ -276,6 +276,7 @@ export class LiveSession {
             this.awaitingFirstAudio = false;
             this.textSentAt = 0;
           }
+          this.player?.setMuted(!!store.get().settings.muted);
           this.player?.play(pcm16ToF32(base64ToBytes(p.inlineData.data)));
           if (!store.get().live.speaking) store.set((s) => { s.live.speaking = true; });
         }

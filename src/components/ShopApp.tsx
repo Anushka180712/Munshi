@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
 import { VoiceCmd } from './VoiceCmd';
-import { upiLinkFor, saveStock, addOwnProduct, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
+import { lowStock, upiLinkFor, saveStock, addOwnProduct, payOrder, shopAnswerPayment, shopPayee, shopUpiLink, updateShopDetails, recordShopkeeperReply, respondLink, removeLink, saveCatalog, setItemAvailable, addMessage, pinShop, applyShopNote, orderPay, answerSpecialRequest, type PriceEdit } from '../backend/api';
 import { Messages } from './OrderList';
 import { MapView, myLocation, gmapsLink, AreaInput } from './MapView';
 import { distanceM } from '../backend/api';
@@ -47,7 +47,9 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
   const requests = useStore((s) => s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep'));
   const drafts = useStore((s) => s.drafts.filter((d) => d.shopId === shopId));
   const vp = useStore((s) => s.voiceprints.find((v) => v.shopId === shopId));
-  const writing = drafts.filter((d) => d.status === 'draft' && d.items.length && Date.now() - d.updatedAt < 30 * 60_000);
+  useStore((s) => s.products); // re-check stock when it changes
+  const low = lowStock(shopId);
+  const [hideLow, setHideLow] = useState(false);
   const open = drafts.filter((d) => d.status === 'awaiting_shopkeeper' && d.wa);
   const recent = [...drafts].reverse().filter((d) => d.wa && d.status !== 'awaiting_shopkeeper').slice(0, 4);
   const repName = (id?: string) => users.find((u) => u.id === id)?.name || 'Business';
@@ -62,12 +64,17 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
       {requests.map((l) => <LinkRequest key={l.id} linkId={l.id} shopId={shopId} />)}
 
-      {writing.map((d) => (
-        <div key={d.id} className="card writing" aria-live="polite">
-          <div className="card-h"><span className="dots"><i /><i /><i /></span> {repName(d.repId)}: {t('being_prepared')}</div>
-          <div className="w-items">{d.items.map((i) => <span key={i.sku}>{i.qty} × {i.name}</span>)}</div>
+      {low.length > 0 && !hideLow && (
+        <div className="restock" role="status">
+          <span className="rs-ico" aria-hidden>🔔</span>
+          <div className="rs-body">
+            <b>Restock soon</b>
+            <div className="rs-items">{low.slice(0, 4).map((x) => <span key={x.sku} className={x.stock === 0 ? 'out' : ''}>{x.name} · {x.stock === 0 ? 'khatam' : `${x.stock} peti`}</span>)}{low.length > 4 && <span>+{low.length - 4}</span>}</div>
+          </div>
+          <button className="link small" onClick={() => store.set((x) => { x.navTab = 'items'; })}>My items →</button>
+          <button className="rs-x" aria-label="Hide" onClick={() => setHideLow(true)}>✕</button>
         </div>
-      ))}
+      )}
 
       {/* One Orders section: new orders to confirm on top, then the recent ones. */}
       <h3 className="sec-h">{t('orders')} <span className="h-count">{drafts.filter((d) => d.wa).length}</span>{open.length > 0 && <span className="h-new">{open.length} new</span>}</h3>
