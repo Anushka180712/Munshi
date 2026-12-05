@@ -120,13 +120,20 @@ export function ShopkeeperApp({ shopId }: { shopId: string }) {
   );
 }
 
-/** Owner (Malik): team sales, approvals, books. Admin: everything, plus agent logs, people, voice lab. */
+/** Malik: books orders by voice, sees all orders, pays, khata. Admin: everything, plus agent logs, people, voice lab. */
 export function OwnerApp({ admin = false }: { admin?: boolean }) {
   const t = useT();
   const [me, setMe] = useState(false);
-  const [tab, setTab] = useState<'owner' | 'team' | 'books' | 'me'>('owner');
+  const [tab, setTab] = useState<'voice' | 'owner' | 'shops' | 'books' | 'me'>('voice');
   const ownerId = useStore((s) => s.session?.userId || '');
   const b = useOwnerBadges(ownerId);
+  // Ask for the phone's location once (for nearby shops and link requests). Not tracked continuously.
+  useEffect(() => {
+    if (admin) return;
+    const g = store.get().myGps;
+    if (g?.manual && Date.now() - g.at < 3 * 3600_000) return;
+    myLocation().then((p) => store.set((s) => { s.myGps = { ...p, at: Date.now() }; })).catch(() => {});
+  }, [admin]);
   if (admin) return (
     <AppFrame>
       <Header title={t('admin')} />
@@ -137,13 +144,19 @@ export function OwnerApp({ admin = false }: { admin?: boolean }) {
   return (
     <AppFrame>
       <Header title={t('owner')} />
-      <main className="m-body owner-body">{tab === 'me' ? <MeScreen /> : <Console mode="owner" only={tab} />}</main>
+      <main className={`m-body ${tab === 'voice' || tab === 'shops' ? '' : 'owner-body'}`}>
+        {tab === 'voice' && <RepVoice />}
+        {tab === 'shops' && <RepShops onOrder={() => setTab('voice')} />}
+        {(tab === 'owner' || tab === 'books') && <Console mode="owner" only={tab} />}
+        {tab === 'me' && <MeScreen />}
+      </main>
       <BottomNav
         cur={tab}
         set={setTab}
         tabs={[
-          { id: 'owner', label: 'tab_orders', icon: 'shield', badge: b.orders },
-          { id: 'team', label: 'team', icon: 'user', badge: b.team },
+          { id: 'voice', label: 'tab_munshi', icon: 'mic' },
+          { id: 'owner', label: 'tab_orders', icon: 'clock', badge: b.orders },
+          { id: 'shops', label: 'tab_shops', icon: 'pin' },
           { id: 'books', label: 'tab_books', icon: 'book' },
           { id: 'me', label: 'tab_me', icon: 'user' },
         ]}

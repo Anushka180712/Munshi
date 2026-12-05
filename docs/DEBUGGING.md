@@ -11,7 +11,6 @@
 | Wrong or stale data | localStorage `munshi-state-v8`, `.munshi-sync.json` | See "Fresh start" below |
 | Location far off | Accuracy shown in Find shops | Press Refresh outdoors, or "Fix on map" |
 | Admin login fails | `/api/admin` | Set `ADMIN_PASSWORD` and restart |
-| "Send" says malik needed | Rep's My malik tab | Rep must join a malik (accepted) before ordering |
 
 ## Fresh start (dev)
 

@@ -6,7 +6,7 @@ import { retryUndelivered } from './backend/api';
 import { startSync } from './backend/sync';
 import { syncOffline, deliverSynced } from './lib/offline';
 import { live } from './lib/live';
-import { RepApp, ShopkeeperApp, OwnerApp } from './components/Apps';
+import { ShopkeeperApp, OwnerApp } from './components/Apps';
 import { Login } from './components/Shell';
 import { Icon } from './components/ui';
 
@@ -49,7 +49,7 @@ export default function App() {
   if (!session) return <div className="m-wrap"><Login /></div>;
   return (
     <div className={`m-wrap role-${session.role}`}>
-      {session.role === 'rep' && <RepApp />}
+      {session.role === 'rep' && <OldRep />}
       {session.role === 'shop' && <ShopkeeperApp shopId={session.shopId} />}
       {session.role === 'owner' && <OwnerApp />}
       {session.role === 'admin' && <OwnerApp admin />}
@@ -57,11 +57,16 @@ export default function App() {
   );
 }
 
+/** Sales-rep accounts are no longer used: send them back to the login page. */
+function OldRep() {
+  useEffect(() => { store.set((s) => { s.session = undefined; }); }, []);
+  return null;
+}
+
 /** Demo screen: the real app three times, one phone per role. Each frame keeps its own login; data is shared,
  *  so anything changed in the app shows up here too. */
 function DemoStage() {
   const phones = [
-    { as: 'rep', label: 'Rep', sub: 'Sales rep' },
     { as: 'owner', label: 'Malik', sub: 'Owner' },
     { as: 'shop', label: 'Dukaandaar', sub: 'Shopkeeper' },
   ];

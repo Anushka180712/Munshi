@@ -31,7 +31,7 @@ export function Messages({ d }: { d: Draft }) {
 export function OrderList() {
   const t = useT();
   const s = useStore((x) => x);
-  const rep = s.session?.role === 'rep' ? s.session.userId : '';
+  const rep = s.session?.role === 'rep' || s.session?.role === 'owner' ? s.session.userId : '';
   const linked = s.links.filter((l) => l.repId === rep && l.status === 'connected').map((l) => s.shops.find((x) => x.id === l.shopId)!).filter(Boolean);
   const openList = activeList(s);
   // Keep the finished list on screen (Saved ✓) until the rep starts a new one.

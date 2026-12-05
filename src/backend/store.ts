@@ -130,7 +130,7 @@ export type SharedKey = (typeof SHARED_KEYS)[number];
 
 const BASE_KEY = 'munshi-state-v8';
 /** Demo screen: each phone frame (?as=rep|owner|shop) keeps its own login on this device, data stays shared. */
-export const SLOT = typeof window === 'undefined' ? null : (['rep', 'owner', 'shop'].find((r) => r === new URLSearchParams(location.search).get('as')) as 'rep' | 'owner' | 'shop' | undefined) || null;
+export const SLOT = typeof window === 'undefined' ? null : (['owner', 'shop'].find((r) => r === new URLSearchParams(location.search).get('as')) as 'owner' | 'shop' | undefined) || null;
 const KEY = SLOT ? `${BASE_KEY}-${SLOT}` : BASE_KEY;
 // Old saved data (with demo shops and people) is thrown away on first load.
 if (typeof window !== 'undefined') try { Object.keys(localStorage).filter((k) => /^munshi-state-v[0-7]$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch {}
@@ -224,13 +224,17 @@ function stamp(prev: State, next: State) {
   }
 }
 
+let storageMerge: ((k: SharedKey, local: any, remote: any) => any) | null = null;
+export const setStorageMerge = (f: typeof storageMerge) => { storageMerge = f; };
+
 if (typeof window !== 'undefined') {
   // Keep other tabs on this device in sync.
   window.addEventListener('storage', (e) => {
     if (!e.key?.startsWith(BASE_KEY) || !e.newValue) return;
     const other = JSON.parse(e.newValue) as State;
     const next = { ...state };
-    SHARED_KEYS.forEach((k) => ((next as any)[k] = (other as any)[k]));
+    // Merge item by item (newest wins), so an older copy in another tab never undoes a newer change here.
+    SHARED_KEYS.forEach((k) => ((next as any)[k] = storageMerge ? storageMerge(k, (state as any)[k], (other as any)[k]) : (other as any)[k]));
     state = next;
     listeners.forEach((l) => l());
   });
@@ -315,5 +319,5 @@ export function notifyRep(text: string, repId?: string) {
 }
 
 /** Which rep is using this phone (undefined for shopkeeper/admin). */
-export const currentRepId = () => { const se = state.session; return se?.role === 'rep' ? se.userId : undefined; };
+export const currentRepId = () => { const se = state.session; return se?.role === 'rep' || se?.role === 'owner' ? se.userId : undefined; };
 export const linkOf = (repId: string | undefined, shopId: string) => state.links.find((l) => l.repId === repId && l.shopId === shopId);

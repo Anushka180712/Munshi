@@ -8,7 +8,7 @@
 | A new stored field | type in `store.ts`/`seed.ts`; if it should reach other phones, its collection must be in `SHARED_KEYS` |
 | Something Munshi can do by voice | tool in `src/agent/agent.ts` (see [AGENTS.md](AGENTS.md)) |
 | A Gemini text/vision task | new `task` branch in `api/gemini.ts` |
-| A screen or card | `src/components/` (rep: `RepScreens`, shopkeeper: `ShopApp`, malik: `Console`) |
+| A screen or card | `src/components/` (malik: `RepVoice`, `RepScreens`, `Console`; shopkeeper: `ShopApp`) |
 | Any visible text | `src/strings.ts`, both `en` and `hi` |
 | Colours, spacing | `src/styles.css` variables, `brand.config.ts` |
 

@@ -14,7 +14,7 @@ cp .env.example .env.local      # paste GEMINI_API_KEY and ADMIN_PASSWORD
 npm run dev -- --host localhost # http://localhost:5173
 ```
 
-`npm run dev` starts Vite plus two dev-only helpers from `vite.config.ts`: the `/api/*` middleware (runs the serverless files locally) and the `/__sync` shared-data server. Open two browsers (or a normal and a private window) to play rep and shopkeeper side by side.
+`npm run dev` starts Vite plus two dev-only helpers from `vite.config.ts`: the `/api/*` middleware (runs the serverless files locally) and the `/__sync` shared-data server. Open two browsers (or a normal and a private window) to play malik and shopkeeper side by side.
 
 ## Environment variables
 
@@ -55,7 +55,7 @@ public/               icons, manifest, sw.js (service worker)
 src/App.tsx           routes by role
 src/agent/agent.ts    instructions, tools, router
 src/backend/          store, seed price list, api (rules), orderList, sync
-src/components/       Shell (login, header), Apps (rep/malik), ShopApp, Console, OrderList, RepScreens, RepVoice, MapView, VoiceLab, ui
+src/components/       Shell (login, header), Apps (malik/shopkeeper), ShopApp, Console, OrderList, RepScreens, RepVoice, MapView, VoiceLab, ui
 src/lib/              live, audio, speaker, ubm, langdetect, offline
 src/strings.ts        English + Hindi labels
 docs/                 these documents

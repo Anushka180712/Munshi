@@ -7,7 +7,7 @@ Munshi is a single-page web app (PWA) with three small serverless functions. The
 ```mermaid
 flowchart LR
   subgraph Phone["Phone / browser (React PWA)"]
-    UI["Role apps<br/>Rep · Shopkeeper · Malik · Admin"]
+    UI["Role apps<br/>Malik · Shopkeeper · Admin"]
     LIVE["src/lib/live.ts<br/>Gemini Live WebSocket"]
     AGENT["src/agent/agent.ts<br/>tool router"]
     API["src/backend/api.ts<br/>business rules + guards"]
@@ -47,23 +47,21 @@ flowchart LR
 | On-device ML | `src/lib/speaker.ts`, `src/lib/ubm.ts`, `src/lib/langdetect.ts` | Voiceprint check, language detection |
 | Offline | `src/lib/offline.ts`, `public/sw.js` | Voice notes queued without signal, app shell cache |
 
-## Order flow (rep → malik → shopkeeper → rep)
+## Order flow (malik → shopkeeper → malik)
 
 ```mermaid
 sequenceDiagram
-  actor Rep
+  actor K as Malik
   participant M as Munshi (Gemini Live)
-  participant K as Malik
   participant S as Shopkeeper
-  Rep->>M: "Sharma ji, 60 peti Parle-G"
+  K->>M: "Sharma ji, 60 peti Parle-G"
   M->>M: find_shop · lookup_products · prepare_entry
-  M-->>Rep: reads back the list
-  Rep->>M: "bhej do"
-  M->>K: request_shopkeeper_confirmation → api.sendOrder (status owner_approval)
-  K->>S: Approve → awaiting_shopkeeper
-  S->>Rep: untick / note "60 nahi, 40 ho payega" → shop_verified
-  Rep->>S: "OK, chalega" → committed (order, ledger, visit, receipt)
-  Rep->>S: Pay (UPI / cash) → shop: Received / Not received
+  M-->>K: reads back the list
+  K->>M: "bhej do"
+  M->>S: request_shopkeeper_confirmation → api.sendOrder → awaiting_shopkeeper
+  S->>K: untick / note "60 nahi, 40 ho payega" → shop_verified
+  K->>S: "OK, chalega" → committed (order, ledger, visit, receipt)
+  K->>S: Pay (UPI / cash) → shop: Received / Not received
   S-->>K: Received → Paid
 ```
 

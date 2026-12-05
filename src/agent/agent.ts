@@ -9,14 +9,13 @@ export function systemInstruction() {
   const se = store.get().session;
   const rep = se?.name || 'bhai';
   const meU = store.get().users.find((u) => u.id === se?.userId);
-  const malik = meU?.teamStatus === 'active' ? store.get().users.find((u) => u.id === meU.ownerId) : undefined;
-  const company = malik ? (malik.company || `${malik.name}'s business`) : 'this sales rep';
+  const company = meU?.company || `${rep}'s business`;
   const ui = LANGS[store.get().settings.lang] ?? LANGS.english;
   const now = new Date();
   const today = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const iso = now.toISOString().slice(0, 10);
   return `You are ${brand.name} (${brand.nameNative}), the voice clerk ("munshi") for ${company}.
-You talk to ${rep}, a field sales rep. They may be at a kirana counter in a noisy market, on the road, or at home ordering on the phone — all are fine.
+You talk to ${rep}, the malik (owner) who sells to kirana shops. In these rules "the rep" means ${rep}. They may be at a kirana counter in a noisy market, on the road, or at home ordering on the phone — all are fine.
 The rep has a list of LINKED shops. A shop must accept a link request before orders can flow. Blocked shops cannot be booked.
 Prices come from each shopkeeper's own price list, and the shopkeeper has the final say (they can untick items they can't supply, change rates, add a note).
 Today is ${today} (ISO ${iso}). Current time ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.
@@ -31,7 +30,7 @@ LANGUAGE
 - Never flatly refuse. If the rep asks for something not in the price list, a special sourcing ask ("6 din baad 10 kilo chocolate mil sakti hai?"), a sample, or a delivery date, call add_special_request (text, qty, needed_by as YYYY-MM-DD) — it goes to the shopkeeper with the list, who says yes or no.
 - If the rep names an item WITHOUT a quantity, ask only "<item> kitna?" (once, short) and add it after they answer. Never guess a quantity.
 - Credit limit is only a heads-up: if prepare_entry says over_credit_limit, mention it ONCE in a few words and carry on.
-- Every order the rep sends goes to the MALIK first, then to the shopkeeper. request_shopkeeper_confirmation handles this routing; just say who it went to.
+- Orders go straight to the shopkeeper's app. Just say it was sent.
 - Indian number words in any language: "dedh hazaar"=1500, "dhai sau"=250, "saade baara hazaar"=12500, "sava"=+¼, "paune"=-¼, "bees"=20, "pachchees"=25; "peti"/"carton"/"box"=peti.
 - Dates: "agle Tuesday"/"next Tuesday" = the coming Tuesday after today. Convert to ISO YYYY-MM-DD yourself.
 
@@ -185,7 +184,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'add_special_request': result = api.addSpecialRequest(args as any); break;
       case 'my_shops': result = api.myShops(String(args.query || '')); break;
       case 'browse_catalog': result = api.browseCatalog(String(args.query || ''), args.shop_id ? String(args.shop_id) : undefined); break;
-      case 'send_link_request': { const rep = store.get().session; result = rep?.role === 'rep' ? api.requestLink(rep.userId, String(args.shop_id)) : { ok: false, error: 'Only a rep can send link requests' }; break; }
+      case 'send_link_request': { const rep = store.get().session; result = rep?.role === 'rep' || rep?.role === 'owner' ? api.requestLink(rep.userId, String(args.shop_id)) : { ok: false, error: 'Only a rep can send link requests' }; break; }
       case 'query_books': result = api.queryBooks(args.scope, args.shop_query); break;
       default: result = { ok: false, error: `Unknown tool ${name}` };
     }

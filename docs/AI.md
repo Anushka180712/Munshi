@@ -7,11 +7,11 @@ All AI runs on the **Google Gemini API** (free tier). The API key never reaches 
 - **Client:** `src/lib/live.ts`, a raw WebSocket to `BidiGenerateContentConstrained`.
 - **Auth:** the browser asks `/api/session` for an **ephemeral token** (single use, valid 30 min, must start within 2 min). If `DEMO_PASSCODE` is set, the passcode is checked first.
 - **Model:** `LIVE_MODEL` (default `gemini-3.8-live`), native audio in and out.
-- **Audio:** mic captured at 16 kHz PCM, playback at 24 kHz. If the rep talks over Munshi, playback stops (barge-in).
+- **Audio:** mic captured at 16 kHz PCM, playback at 24 kHz. If the malik talks over Munshi, playback stops (barge-in).
 - **Function calling:** 12 tools, see [AGENTS.md](AGENTS.md).
 - **Resilience:** session resumption handles; on a dropped socket or `goAway`, it reconnects quietly into the same conversation (up to 6 tries).
 - **Mic etiquette:** the mic turns off by itself after **2 min of silence** (`IDLE_MS`), and about **5 s after an order is sent**, once Munshi finishes speaking (`stopSoon()`).
-- **Language:** Munshi replies in the rep's language. `src/lib/langdetect.ts` reads the live transcript (script + Hinglish word counts) so the app labels can follow too.
+- **Language:** Munshi replies in the speaker's language. `src/lib/langdetect.ts` reads the live transcript (script + Hinglish word counts) so the app labels can follow too.
 
 ## 2. Text tasks: `/api/gemini`
 
@@ -24,7 +24,7 @@ One endpoint, `task` picks the job. Each task returns JSON (schema-constrained w
 | `voice-order` | Audio clip | Order lines | Server task only; not wired in the current UI |
 | `transcribe` | Audio clip | Text | Offline voice notes, chat voice notes |
 | `vision` | Photo of a diary page or bill | Line items | Camera scan |
-| `summary` | Today's orders, payments, reps | Short text | Malik's "today's summary" |
+| `summary` | Today's orders and payments | Short text | Malik's "today's summary" |
 | `tts` | Text | Audio | Speaks the summary |
 | `route` | Planned stops | Spoken-style briefing | Route briefing in the console |
 | `command` | Malik's or shopkeeper's spoken command + list of on-screen items and allowed actions | transcript, action, item ids, reply | Mic bar for malik (approve, reject, final OK, pay cash) and shopkeeper (payment received / not, link requests) |
@@ -46,7 +46,7 @@ If a model is busy, out of quota or missing, the next one is tried. A `RETIRED` 
 
 ## 5. Guardrails
 
-- The model can **propose**; only `api.ts` can **write**. `commit_entry` is refused unless the draft is `confirmed` or the rep accepted the shop's change. Every block is logged to the timeline.
+- The model can **propose**; only `api.ts` can **write**. `commit_entry` is refused unless the draft is `confirmed` or the malik accepted the shop's change. Every block is logged to the timeline.
 - Prices always come from the shop's own `catalog` or the product list, never from the model.
 - Credit limit is only a heads-up; the malik decides.
 - Items not in the price list become **special requests** for the shopkeeper instead of being refused or invented.

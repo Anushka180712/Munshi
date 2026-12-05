@@ -20,7 +20,7 @@ function scope(s: State, ownerId?: string): State {
   if (!ownerId) return s;
   const team = new Set(s.users.filter((u) => u.role === 'rep' && (u.ownerId === ownerId || u.invites?.includes(ownerId))).map((u) => u.id));
   const active0 = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active').map((u) => u.id));
-  const active = active0;
+  const active = new Set([...active0, ownerId]);
   const drafts = s.drafts.filter((d) => d.repId && active.has(d.repId));
   const links = s.links.filter((l) => active.has(l.repId));
   const shopIds = new Set([...links.filter((l) => l.status === 'connected').map((l) => l.shopId), ...drafts.map((d) => d.shopId)]);
@@ -42,8 +42,9 @@ export function Console({ mode = 'admin', only }: { mode?: 'owner' | 'admin'; on
 export function useOwnerBadges(ownerId: string) {
   return useStore((s) => {
     const mine = new Set(s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'active').map((u) => u.id));
+    mine.add(ownerId);
     return {
-      orders: s.drafts.filter((d) => d.status === 'owner_approval' && d.repId && mine.has(d.repId)).length,
+      orders: s.drafts.filter((d) => ['owner_approval', 'shop_verified'].includes(d.status) && d.repId && mine.has(d.repId)).length,
       team: s.users.filter((u) => u.role === 'rep' && u.ownerId === ownerId && u.teamStatus === 'requested').length,
     };
   });
@@ -340,7 +341,7 @@ function Owner() {
       <div className="stat-row">
         <Stat label="Sales today" v={inr(sales)} />
         <Stat label="Cash collected" v={inr(cash)} />
-        <Stat label="To approve" v={approvals.length} tone={approvals.length ? 'warn' : ''} />
+        {approvals.length ? <Stat label="To approve" v={approvals.length} tone="warn" /> : <Stat label="At shop" v={s.drafts.filter((d) => ['awaiting_shopkeeper', 'shop_verified'].includes(d.status)).length} />}
       </div>
       <OrdersBoard />
       <h4>Today's summary</h4>
@@ -379,7 +380,7 @@ function OrdersBoard() {
   const pending = orders.filter((d) => d.status === 'owner_approval');
   const paidOf = (d: (typeof orders)[number]) => orderPay(d).status === 'received';
   const count = (k: 'pending' | 'shop' | 'unpaid' | 'paid') => orders.filter((d) => k === 'pending' ? d.status === 'owner_approval' : k === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : k === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status)).length;
-  const filter = filter0 ?? ((['pending', 'shop', 'unpaid', 'paid'] as const).find((k) => count(k)) || 'pending');
+  const filter = filter0 ?? ((['pending', 'shop', 'unpaid', 'paid'] as const).find((k) => count(k)) || 'shop');
   const shown = orders.filter((d) => filter === 'pending' ? d.status === 'owner_approval' : filter === 'shop' ? ['awaiting_shopkeeper', 'shop_verified', 'confirmed'].includes(d.status) : filter === 'unpaid' ? d.status === 'committed' && !paidOf(d) : (d.status === 'committed' && paidOf(d)) || ['cancelled', 'disputed'].includes(d.status));
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const isOver = (d: { shopId: string; newBalance: number }) => { const sh = s.shops.find((x) => x.id === d.shopId); return !!sh && d.newBalance > sh.creditLimit; };
@@ -413,10 +414,8 @@ function OrdersBoard() {
   };
   return (
     <>
-      {ownerId && <VoiceCmd role="owner" hint={'Boliye: "Apna Stores wala approve karo", "sab approve", "9 peti chalega"'} items={voiceItems} run={onVoice}
+      {ownerId && <VoiceCmd role="owner" hint={'Boliye: "9 peti chalega", "Apna Stores ka cash de diya"'} items={voiceItems} run={onVoice}
         actions={[
-          { id: 'approve', desc: 'approve orders waiting for approval (send to shop)' },
-          { id: 'reject', desc: 'reject orders waiting for approval' },
           { id: 'final_ok', desc: 'accept the shopkeeper\'s changed quantity (OK, chalega)' },
           { id: 'cancel_order', desc: 'cancel an order the shopkeeper changed' },
           { id: 'pay_cash', desc: 'malik paid cash for an order with payment due' },
@@ -432,11 +431,11 @@ function OrdersBoard() {
           </div>
         )}
         <div className="filters">
-          {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
+          {([['pending', 'Approve'], ['shop', 'At shop'], ['unpaid', 'Due'], ['paid', 'Paid']] as const).filter(([k]) => k !== 'pending' || count('pending')).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l} · {count(k)}</button>)}
         </div>
       </div>
       {!!sel.size && ownerId && <button className="btn ok" onClick={approveSel}><Icon name="check" size={15} /> Approve {sel.size} selected</button>}
-      {!shown.length && <Empty text={filter === 'pending' ? 'Nothing to approve.' : 'No orders yet. When your reps send a list, it comes here first.'} />}
+      {!shown.length && <Empty text={filter === 'pending' ? 'Nothing to approve.' : 'No orders yet. Book one from the Munshi tab.'} />}
       <ul className="ob-list">
         {shown.map((d) => {
           const sh = shop(d.shopId);
@@ -457,6 +456,7 @@ function OrdersBoard() {
                   <button className="btn" onClick={() => { if (confirm('Cancel this order?')) rejectShopChanges(d.id, 'malik'); }}><Icon name="x" size={15} /> Cancel order</button>
                 </div>
               )}
+              <OrderPay d={d} who="owner" />
               {open === d.id && (
                 <div className="ob-detail">
                   <ul>
@@ -469,7 +469,6 @@ function OrdersBoard() {
                     {d.messages?.map((m) => <li key={m.id}><span>💬 <b>{m.from === 'shop' ? sh?.owner || 'Shop' : m.from === 'malik' ? 'You' : rep(d.repId)}:</b> {m.text}</span></li>)}
                     {d.requests?.map((r) => <li key={r.id}><span>📝 {r.qty} {r.text}{r.by ? ` · ${r.by.label}` : ''}</span><span className="muted small">{r.status}</span></li>)}
                   </ul>
-                  <OrderPay d={d} who="owner" />
                   <div className="muted small">Balance {inr(d.prevBalance)} → {inr(d.newBalance)}{sh && d.newBalance > sh.creditLimit ? ` · above limit ${inr(sh.creditLimit)}${d.ownerApproval?.status === 'approved' && d.ownerApproval.at ? ` · approved by malik ${when(d.ownerApproval.at)}` : isP ? ' · needs your OK' : ''}` : ''}{d.payment.amount ? ` · paid ${inr(d.payment.amount)} ${d.payment.mode}` : ''}</div>
                   {isP && ownerId && (
                     <div className="appr-actions">

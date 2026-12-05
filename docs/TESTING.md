@@ -10,23 +10,24 @@ This must pass before every commit.
 
 ## End-to-end with Playwright
 
-The full flow was tested with Playwright using **three separate browser contexts** (each has its own localStorage, like three phones) against `npm run dev`, which shares data through `/__sync`. A test script is not committed; the steps it covered are:
+The full flow is tested with Playwright on the **demo page** (`/?demo`), where each phone frame keeps its own login and both share data, plus `/__sync` from `npm run dev`. A test script is not committed; the steps it covers are:
 
-1. Sign up a malik, a shopkeeper (with area) and a rep.
-2. Rep sends a join request to the malik → malik accepts → rep shows "joined since".
-3. Rep sends a link request to the shop → shop accepts → rep appears in the shop's My reps.
-4. Rep builds an order of 60 and sends it → it appears in the malik's **Approve** list.
-5. Malik approves → shopkeeper sees it → writes "60 nahi, 40 hi ho payega".
-6. Order becomes `shop_verified` with 60 struck and 40 shown → rep presses **OK, chalega** → committed.
-7. Rep presses Pay (mock UPI) → shopkeeper sees **Received / Not received** → Not received → rep sees it and pays cash → shopkeeper presses Received → Paid on all three phones.
-8. Shopkeeper sets a UPI ID → the rep's pay sheet uses it.
+1. Malik and shopkeeper accounts exist and the shop is linked to the malik (link request → Accept).
+2. Malik picks the shop in the Munshi tab, adds an item, presses **Send** → the order appears in the shopkeeper's Inbox (no approval step).
+3. Shopkeeper presses **Confirm** → order is saved on both phones.
+4. Or the shopkeeper writes "60 nahi, 40 hi ho payega" → the malik sees 60 struck, 40 shown, and presses **OK, chalega** (Orders tab or Munshi tab) → saved.
+5. Malik presses **Paid cash** or **Pay** (mock UPI) in Orders → Due → shopkeeper sees **Received / Not received** → Received → the malik's order moves to **Paid**.
+6. Shopkeeper sets a UPI ID → the malik's pay sheet uses it.
+7. Voice commands: a spoken "haan paise mil gaye" on the shopkeeper's mic bar marks the payment received.
+
+Steps 2, 3 and 5 passed 3 runs in a row after the rep role was removed; steps 4, 6 and 7 were tested on their own earlier.
 
 Tips:
 - Restart clean: stop vite, delete `.munshi-sync.json`, start vite.
 - Use exact role/name selectors; text like "Find shops" can appear twice.
 - Wait about 2 s after an action for sync before checking another context.
 
-## Gemini checks (typed in the rep chat)
+## Gemini checks (typed in the Munshi chat)
 
 | Say | Expect |
 |---|---|
@@ -34,7 +35,6 @@ Tips:
 | "atta hai kya" | Atta brands with prices |
 | "meri dukaanein" | Linked shops by name |
 | "10 kilo chocolate chahiye 6 din mein" | Added as a special request, not refused |
-| "bhej do" with no malik | Tells the rep to join a malik first |
 
 ## Manual checklist (on a real phone)
 

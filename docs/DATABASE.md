@@ -8,19 +8,19 @@ There is no SQL database. In production the same collections map one-to-one to F
 
 | Key | What it holds | Key fields |
 |---|---|---|
-| `users` | Everyone who signed up | `id`, `role` (rep / shop / owner / admin), `name`, `phone` or `email`, `shopId` (shopkeeper), `ownerId` + `teamStatus` (invited / requested / active) + `joinedAt` (rep), `invites[]`, `company` (malik), `upiId` |
+| `users` | Everyone who signed up | `id`, `role` (owner / shop / admin; `rep` is legacy), `name`, `phone` or `email`, `shopId` (shopkeeper), `company` (malik), `upiId` |
 | `shops` | Kirana shops | `id`, `name`, `owner`, `area`, `phone`, `gps`, `pinned`, `balance` (udhaar), `creditLimit`, `aliases`, `catalog[]` (shop's own rate + discount per SKU) |
-| `links` | Rep ↔ shop connection | `repId`, `shopId`, `status` (pending / connected / denied / blocked / removed), `requestedBy`, `from` (rep location) |
+| `links` | Malik ↔ shop connection | `repId` (the malik's user id; the field name is historical), `shopId`, `status` (pending / connected / denied / blocked / removed), `requestedBy`, `from` (where the request was sent from) |
 | `products` | Price list | `sku`, `name`, `brand`, `category`, `aliases`, `packsPerPeti`, `ratePerPeti`, `stockPeti` |
 | `drafts` | Orders in progress | see below |
 | `orders` | Committed orders | `draftId`, `shopId`, `items`, `total` |
 | `ledger` | Khata entries | `shopId`, `type` (sale / payment), `amount`, `mode`, `balanceAfter`, `ref` |
-| `payments` | Payments for orders | `shopId`, `amount`, `mode`, `status` (claimed / received / rejected), `by` (rep / malik), `repId`, `draftId` |
+| `payments` | Payments for orders | `shopId`, `amount`, `mode`, `status` (claimed / received / rejected), `by` (malik), `repId`, `draftId` |
 | `visits` | Next visit bookings | `shopId`, `date`, `label` |
 | `receipts` | Receipt text + UPI link | `shopId`, `text`, `upi` |
 | `voiceprints` | Shopkeeper voice sample (numbers only, no audio) | `shopId`, `vector`, `enrolledAt` |
 | `voiceNotes` | Short voice notes in order chats | `mime`, `b64` |
-| `repEvents` | Messages Munshi speaks to the rep ("shop ne confirm kiya") | `repId`, `text` |
+| `repEvents` | Messages Munshi speaks to the malik ("shop ne confirm kiya") | `repId`, `text` |
 | `timeline`, `metrics` | Audit trail and latency numbers | `kind`, `ms`, `label` |
 | `offlineQueue` | Voice notes recorded without signal | `status` (queued → synced) |
 | `route`, `ownerSummary`, `waRetries` | Last route plan, daily summary, retry counters | |
@@ -28,25 +28,27 @@ There is no SQL database. In production the same collections map one-to-one to F
 ## Draft (order) lifecycle
 
 ```
-draft ─send─▶ owner_approval ─malik approves─▶ awaiting_shopkeeper
-                     │                                 │
-               malik rejects                ┌──────────┼───────────┐
-                     ▼                      ▼          ▼           ▼
-                 cancelled              confirmed  shop_verified  disputed
-                                            │      (qty changed)
-                                            │          │ rep "OK"
-                                            └────▶ committed ◀─┘
+draft ─malik sends─▶ awaiting_shopkeeper
+                              │
+                 ┌────────────┼─────────────┐
+                 ▼            ▼             ▼
+             confirmed   shop_verified    disputed
+                 │       (qty changed)
+                 │            │ malik "OK" (or Cancel → cancelled)
+                 └──▶ committed ◀┘
 ```
 
-Important `Draft` fields: `items[]` (`qty`, `unit` peti/packet, `rate`, `off` = rep unticked, `unavailable` = shop unticked, `askedQty` = original qty when the shop changed it), `requests[]` (special requests not in the price list), `messages[]` (rep / shop / malik chat), `ownerApproval`, `confirmation` (tap / voice / note, GPS, speaker score), `orderTotal`, `prevBalance`, `newBalance`.
+`owner_approval` still exists in the code for old rep-sent orders but is no longer used.
+
+Important `Draft` fields: `items[]` (`qty`, `unit` peti/packet, `rate`, `off` = malik unticked, `unavailable` = shop unticked, `askedQty` = original qty when the shop changed it), `requests[]` (special requests not in the price list), `messages[]` (rep / shop / malik chat), `ownerApproval`, `confirmation` (tap / voice / note, GPS, speaker score), `orderTotal`, `prevBalance`, `newBalance`.
 
 ## Payment state per order
 
 `orderPay(draft)` in `api.ts` returns `{ due, status }`:
 - `unpaid`: no payment with this `draftId`
-- `claimed`: the rep or malik pressed Pay (UPI) or Paid cash; waiting for the shopkeeper
-- `rejected`: the shopkeeper pressed Not received; the rep or malik can pay again
-- `received`: the shopkeeper pressed Received; written to the ledger and shown as Paid to the rep and malik
+- `claimed`: the malik pressed Pay (UPI) or Paid cash; waiting for the shopkeeper
+- `rejected`: the shopkeeper pressed Not received; the malik can pay again
+- `received`: the shopkeeper pressed Received; written to the ledger and shown as Paid to the malik
 
 ## Device-only keys
 

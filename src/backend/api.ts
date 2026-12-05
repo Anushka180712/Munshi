@@ -280,6 +280,17 @@ export function sendOrder(draftId: string) {
   if (!d) return { ok: false, error: 'Unknown draft' };
   if (d.status === 'owner_approval') return { ok: true, status: 'with_malik', message: 'Already with the malik. Do not send again.' };
   if (d.status !== 'draft') return { ok: false, error: `This list is already ${d.status}.` };
+  // The malik books orders himself: no approval step, straight to the shopkeeper.
+  if (s.users.find((u) => u.id === d.repId)?.role === 'owner') {
+    if (!d.items.some((i) => !i.off) && !d.payment.amount && !d.requests?.length) return { ok: false, error: 'Nothing to send: every item is unticked.' };
+    store.set((st) => {
+      const x = st.drafts.find((y) => y.id === draftId)!;
+      x.items = x.items.filter((i) => !i.off);
+      x.orderTotal = sumItems(x.items);
+      x.newBalance = x.prevBalance + x.orderTotal - x.payment.amount;
+    });
+    return requestShopkeeperConfirmation(draftId);
+  }
   const malik = d.repId ? ownerOf(d.repId) : undefined;
   if (!malik) return { ok: false, no_malik: true, error: 'Orders go to the malik first, and this rep has not joined a malik yet. Tell the rep: Me tab → My malik → send a request.' };
   if (d.ownerApproval?.status === 'approved') return requestShopkeeperConfirmation(draftId);

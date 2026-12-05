@@ -2,7 +2,7 @@
 // Each shared collection is one document; changes merge by id + updatedAt, so the rep's phone,
 // the shopkeeper's phone and the owner's dashboard all see the same books in real time.
 // Without VITE_FIREBASE_CONFIG the app still works on one device (tabs sync via localStorage).
-import { store, SHARED_KEYS, type SharedKey, type State } from './store';
+import { store, setStorageMerge, SHARED_KEYS, type SharedKey, type State } from './store';
 
 const deviceId = (() => {
   let id = localStorage.getItem('munshi-device');
@@ -36,6 +36,7 @@ export function mergeValue(key: SharedKey, local: any, remote: any): any {
   }
   return remote;
 }
+setStorageMerge(mergeValue);
 
 export async function startSync() {
   const raw = import.meta.env.VITE_FIREBASE_CONFIG as string | undefined;

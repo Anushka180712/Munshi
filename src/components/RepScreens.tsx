@@ -9,7 +9,7 @@ import { live } from '../lib/live';
 import { MapView, myLocation, geocode, gmapsLink, type Pin } from './MapView';
 import { UpiQr, PayCard, OrderPay } from './ShopApp';
 
-const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' ? s.userId : ''; };
+const repIdOf = () => { const s = store.get().session; return s?.role === 'rep' || s?.role === 'owner' ? s.userId : ''; };
 
 export function RepShops({ onOrder }: { onOrder: () => void }) {
   const t = useT();
@@ -102,7 +102,7 @@ function Collect({ shopId }: { shopId: string }) {
           <input type="number" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label={t('amount')} />
           {mode === 'upi' && +amt > 0 && (shopUpiLink(shop.id, +amt, shop.name) ? <UpiQr link={shopUpiLink(shop.id, +amt, shop.name)} /> : <p className="note">{t('shop_no_upi')}</p>)}
           <div className="row-btns">
-            <button className="btn-a ok" onClick={() => { const r = payShop(shopId, +amt, mode, 'rep', rep); if (r.ok) setOpen(false); }}>✓ {t('pay_btn')} {inr(+amt || 0)}</button>
+            <button className="btn-a ok" onClick={() => { const r = payShop(shopId, +amt, mode, 'malik', rep); if (r.ok) setOpen(false); }}>✓ {t('pay_btn')} {inr(+amt || 0)}</button>
             <button className="btn-a ghost-btn" onClick={() => setOpen(false)}>✕</button>
           </div>
         </div>
@@ -271,7 +271,7 @@ export function RepOrders() {
           {d.status === 'shop_verified' && (
             <div className="row-btns" onClick={(e) => e.stopPropagation()}>
               <button className="btn-a ok" onClick={() => repFinalApprove(d.id)}><Icon name="check" size={15} /> {t('ok_with_changes')} · {inr(d.orderTotal)}</button>
-              <button className="btn-a" onClick={() => { if (confirm(t('cancel_order') + '?')) rejectShopChanges(d.id, 'rep'); }}>✕ {t('cancel_order')}</button>
+              <button className="btn-a" onClick={() => { if (confirm(t('cancel_order') + '?')) rejectShopChanges(d.id, 'malik'); }}>✕ {t('cancel_order')}</button>
             </div>
           )}
           <OrderPay d={d} who="rep" />

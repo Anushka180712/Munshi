@@ -204,7 +204,6 @@ export function Login() {
           </div>
           <h2>{t('login_title')}</h2>
           <div className="roles">
-            <button onClick={() => reset('rep')}><span>🛵</span><b>{t('rep')}</b></button>
             <button onClick={() => reset('shop')}><span>🏪</span><b>{t('shopkeeper')}</b></button>
             <button onClick={() => reset('owner')}><span>👤</span><b>{t('owner')}</b></button>
           </div>
