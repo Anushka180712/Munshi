@@ -36,7 +36,7 @@ export function LiveMic({ shopId }: { shopId?: string }) {
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`live-mic ${st.status}`}>
+    <div className={`live-mic ${st.status} ${on || err ? 'docked' : 'floating'}`}>
       {(on || err) && (
         <div className="live-mic-cap" aria-live="polite">
           {err ? <b>{err}</b> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}

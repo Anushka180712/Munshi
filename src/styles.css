@@ -885,3 +885,12 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .live-mic.connecting .live-mic-btn { background: var(--indigo, #2d3a6b); }
 .live-mic-cap { max-width: 230px; background: #fffaf0; border: 2px solid var(--marigold, #e8a33d); border-radius: 14px 14px 4px 14px; padding: 8px 10px; font-size: 13px; line-height: 1.35; box-shadow: 0 6px 16px #0002; }
 @keyframes livepulse { 0%, 100% { box-shadow: 0 4px 0 #7a3418, 0 0 0 0 #c2412d55; } 50% { box-shadow: 0 4px 0 #7a3418, 0 0 0 12px #c2412d00; } }
+/* Mic: a small floating button when off (content gets room under it); a strip above the tabs while talking, so nothing is hidden. */
+.m-app:has(.live-mic.floating) .m-body { padding-bottom: 76px; }
+.live-mic.docked { position: static; flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #fffaf0; border-top: 2px solid var(--marigold, #e8a33d); }
+.live-mic.docked .live-mic-cap { flex: 1; max-width: none; border: 0; box-shadow: none; background: transparent; padding: 0; border-radius: 0; max-height: 3.9em; overflow: hidden; }
+.live-mic.docked .live-mic-btn { width: 46px; height: 46px; flex: none; }
+/* QR: always square, white quiet zone, sharp */
+.upi-qr { height: auto !important; aspect-ratio: 1 / 1; padding: 8px; box-sizing: border-box; background: #fff; border: 1px solid var(--line, #e5d9c5); border-radius: 12px; display: block; }
+.upi-qr svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.pay-card .upi-qr, .pay-qr .upi-qr, .upi-sheet .upi-qr, .collect-box .upi-qr { width: min(200px, 70%); margin: 6px auto; }

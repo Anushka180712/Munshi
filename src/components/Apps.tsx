@@ -102,13 +102,13 @@ export function ShopkeeperApp({ shopId }: { shopId: string }) {
   return (
     <AppFrame>
       <Header title={shop.name} />
-      <LiveMic shopId={shopId} />
       <main className="m-body">
         {tab === 'inbox' && <ShopInbox shopId={shopId} onPin={() => setTab('me')} />}
         {tab === 'khata' && <ShopKhata shopId={shopId} />}
         {tab === 'items' && <ShopItems shopId={shopId} />}
         {tab === 'me' && <MeScreen extra={<><PayCard userId={store.get().session?.userId || ''} shopIds={[shopId]} /><MyReps shopId={shopId} /><ShopDetails shopId={shopId} /><PinShop shopId={shopId} /><VoiceSetup shopId={shopId} /></>} />}
       </main>
+      <LiveMic shopId={shopId} />
       <BottomNav
         cur={tab}
         set={setTab}
