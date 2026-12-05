@@ -10,6 +10,14 @@ export function LiveMic({ shopId, children }: { shopId?: string; children?: Reac
   const [err, setErr] = useState('');
   const on = st.status === 'live' || st.status === 'connecting';
   const muted = useStore((s) => !!s.settings.muted);
+  // Keep a fresh session token ready, so a tap on the mic starts at once.
+  useEffect(() => {
+    const warm = () => { if (document.visibilityState === 'visible') live.prewarm(sessionStorage.getItem('munshi-pass') || undefined); };
+    warm();
+    const iv = setInterval(warm, 75_000);
+    return () => clearInterval(iv);
+  }, []);
+  useEffect(() => { if (st.status === 'idle') live.prewarm(sessionStorage.getItem('munshi-pass') || undefined); }, [st.status]);
   const setMuted = (m: boolean) => { store.set((s) => { s.settings.muted = m; }); live.player?.setMuted(m); };
 
   const toggle = async () => {
@@ -41,14 +49,16 @@ export function LiveMic({ shopId, children }: { shopId?: string; children?: Reac
     <div className={`live-mic ${st.status} docked`}>
       {children ? <div className="live-mic-slot">{err && <b className="live-mic-err">{err}</b>}{children}</div> : (
         <div className="live-mic-cap" aria-live="polite">
-          {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Jod raha hoon…' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
+          {err ? <b>{err}</b> : !on ? <span className="muted">Tap the mic and speak · Munshi works on every tab</span> : st.status === 'connecting' ? 'Boliye, main sun raha hoon' : st.speaking ? last.slice(-120) : st.listening === false ? '…' : last ? last.slice(-120) : 'Boliye, main sun raha hoon'}
         </div>
       )}
       {/* One button. When Munshi is muted it shows a muted speaker; a tap unmutes and it is the normal mic button again. */}
       <button className={`live-mic-btn ${muted ? 'is-muted' : ''}`} onClick={muted ? () => setMuted(false) : toggle} aria-pressed={on} aria-label={muted ? 'Unmute Munshi' : on ? 'Stop Munshi' : 'Talk to Munshi'} title={muted ? 'Muted · tap to hear Munshi again' : undefined}>
         {muted ? (
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" /><path d="M22 9l-6 6M16 9l6 6" /></svg>
-        ) : st.status === 'connecting' ? '…' : <Icon name={on ? 'x' : 'mic'} size={22} />}
+        ) : on ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+        ) : <Icon name="mic" size={22} />}
       </button>
     </div>
   );

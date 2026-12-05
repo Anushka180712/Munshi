@@ -84,15 +84,29 @@ export class LiveSession {
     this.langVotes = [];
     store.set((s) => { s.live = { status: 'connecting' }; });
     const t0 = performance.now();
-    const r = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode }) });
-    const j = await r.json().catch(() => ({}));
+    this.lastActiveAt = performance.now();
+    this.pending = [];
+    // Start the mic right away (in parallel with connecting), so the first words are not lost.
+    const micP = startMic(this.onMic);
+    micP.catch(() => {});
+    const stopMicOnFail = () => { micP.then((m) => { if (this.mic !== m) m.stop(); }).catch(() => {}); };
+    // A token minted in the background a moment ago makes the start instant.
+    const warm = !resume && this.warm && Date.now() - this.warm.at < 90_000 && this.warm.passcode === passcode ? this.warm : undefined;
+    this.warm = undefined;
+    let r: { ok: boolean }, j: any;
+    if (warm) { r = { ok: true }; j = warm.j; }
+    else {
+      const res = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode }) }).catch(() => null);
+      r = { ok: !!res?.ok }; j = res ? await res.json().catch(() => ({})) : { message: 'Network error' };
+    }
     if (!r.ok) {
+      stopMicOnFail();
       store.set((s) => { s.live = { status: 'error' }; });
       const err: any = new Error(j.message || j.error || 'Could not start session');
       err.code = j.error;
       throw err;
     }
-    if (this.closedByUser) { const e: any = new Error('cancelled'); e.code = 'cancelled'; throw e; }
+    if (this.closedByUser) { stopMicOnFail(); const e: any = new Error('cancelled'); e.code = 'cancelled'; throw e; }
     log('session', 'Ephemeral token minted on server', { detail: `API key never sent to the browser · model ${j.model}`, ms: j.mintMs, ok: true });
 
     this.player = new Player(24000);
@@ -103,6 +117,7 @@ export class LiveSession {
     this.ws = ws;
 
     await new Promise<void>((res, rej) => {
+      const rej0 = rej; rej = (e: any) => { stopMicOnFail(); rej0(e); };
       ws.onopen = () => {
         ws.send(JSON.stringify({
           setup: {
@@ -111,7 +126,7 @@ export class LiveSession {
               responseModalities: ['AUDIO'],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: brand.voice } } },
             },
-            systemInstruction: { parts: [{ text: instructionFor() }] },
+            systemInstruction: { parts: [{ text: instructionFor() + startContext() }] },
             tools: [{ functionDeclarations: toolsFor() }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
@@ -131,6 +146,9 @@ export class LiveSession {
           log('session', `Connected to Gemini Live (${j.model})`, { ms: Math.round(ms), ok: true, detail: `voice ${brand.voice} · ${toolsFor().length} tools` });
           store.set((s) => { s.live = { status: 'live', model: j.model, listening: true }; });
           ws.onmessage = (e2) => this.handle(this.parse(e2.data));
+          // Words said while connecting go in now, in order.
+          const buf = this.pending; this.pending = [];
+          buf.forEach((b) => ws.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(b), mimeType: 'audio/pcm;rate=16000' } } })));
           res();
         } else if (msg) this.handle(msg);
       };
@@ -151,56 +169,7 @@ export class LiveSession {
     this.unsubEvents = store.subscribe(this.pumpEvents);
     ensureNoise();
 
-    this.mic = await startMic((f, rawRms) => {
-      // 1) optional simulated market noise (demo / testing)
-      let out = f;
-      if (store.get().settings.counterNoise && noiseLoop) {
-        out = new Float32Array(f.length);
-        for (let i = 0; i < f.length; i++) { out[i] = f[i] + noiseLoop[noisePos]; noisePos = (noisePos + 1) % noiseLoop.length; }
-      }
-      let e = 0;
-      for (let i = 0; i < out.length; i++) e += out[i] * out[i];
-      const rms = Math.sqrt(e / out.length);
-      this.level = Math.min(1, rms * 12);
-      this.onLevel?.(this.level);
-
-      // 2) automatic noise detection: the quiet floor over the last ~3 s
-      this.rmsHist.push(rms);
-      if (this.rmsHist.length > 30) this.rmsHist.shift();
-      const floor = [...this.rmsHist].sort((a, b) => a - b)[Math.floor(this.rmsHist.length * 0.1)] || 1e-4;
-      const now = performance.now();
-      if (now - this.lastNoiseUpdate > 1000 && this.rmsHist.length >= 10) {
-        this.lastNoiseUpdate = now;
-        const floorDb = Math.round(20 * Math.log10(floor + 1e-6));
-        const level = floorDb < -52 ? 'quiet' : floorDb < -42 ? 'normal' : floorDb < -33 ? 'noisy' : 'very-noisy';
-        if (store.get().noise?.level !== level) {
-          store.set((s) => { s.noise = { floorDb, level }; });
-          if ((level === 'noisy' || level === 'very-noisy') && !this.warnedNoise) {
-            this.warnedNoise = true;
-            log('session', `Noisy place detected automatically (${floorDb} dBFS floor)`, { detail: 'Noise gate on · Munshi will double-check numbers' });
-            this.sendText(`[EVENT] The microphone detects a ${level.replace('-', ' ')} environment. From now on, repeat numbers back and ask only for the unclear part. Do not reply to this message.`, true);
-          }
-        }
-      }
-
-      // 3) voice activity on the rep's own voice (raw mic)
-      const thr = Math.max(VOICE_RMS, floor * 2.2);
-      if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.lastActiveAt = now; this.voiceActive = true; }
-      if (store.get().live.speaking) { this.lastActiveAt = now; if (this.stopAt) this.stopAt = Math.max(this.stopAt, now + 1200); }
-      if (this.stopAt && now > this.stopAt && !store.get().live.speaking) { this.stopAt = 0; this.stop(); store.set((s) => { s.live = { status: 'idle', sent: true }; }); return; }
-      // Long silence: switch the mic off to save battery and data. One tap brings it back.
-      if (this.lastActiveAt && now - this.lastActiveAt > LiveSession.IDLE_MS && store.get().live.status === 'live') { this.idleStop(); return; }
-      else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
-
-      if (this.micPaused || this.ws?.readyState !== 1) return;
-      // 4) noise gate: between words, turn the background down so it isn't transcribed as random words
-      if (!this.voiceActive && rms < floor * 1.8) {
-        const g = new Float32Array(out.length);
-        for (let i = 0; i < out.length; i++) g[i] = out[i] * 0.15;
-        out = g;
-      }
-      this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(out), mimeType: 'audio/pcm;rate=16000' } } }));
-    });
+    this.mic = await micP;
     this.retries = 0;
     this.lastActiveAt = performance.now();
     const focus = store.get().shops.find((x) => x.id === store.get().focusShopId);
@@ -209,9 +178,71 @@ export class LiveSession {
       if (!this.resumeHandle) this.sendText(`[EVENT] The connection dropped and came back. Do NOT greet. Continue silently.${focus ? ` Shop selected: "${focus.name}" (shop_id ${focus.id}).` : ''}${store.get().activeDraftId ? ` Current list: draft_id ${store.get().activeDraftId}.` : ''}`, true);
       return;
     }
-    // Kick off the greeting
-    if (store.get().session?.role === 'shop') this.sendText('[EVENT] Session started. Call list_waiting, then greet the shopkeeper in a few words and say what is waiting.', true);
-    else this.sendText(`[EVENT] Session started. Greet the malik.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}${store.get().activeDraftId ? ` The current order list is draft_id ${store.get().activeDraftId}; keep adding to it.` : ''}`, true);
+    // No greeting: Munshi stays quiet until spoken to (the app context is in the system instruction).
+  }
+
+  /** Every mic chunk: noise handling, voice activity, then send (or keep it until the connection is ready). */
+  private onMic = (f: Float32Array, rawRms: number) => {
+    // 1) optional simulated market noise (demo / testing)
+    let out = f;
+    if (store.get().settings.counterNoise && noiseLoop) {
+      out = new Float32Array(f.length);
+      for (let i = 0; i < f.length; i++) { out[i] = f[i] + noiseLoop[noisePos]; noisePos = (noisePos + 1) % noiseLoop.length; }
+    }
+    let e = 0;
+    for (let i = 0; i < out.length; i++) e += out[i] * out[i];
+    const rms = Math.sqrt(e / out.length);
+    this.level = Math.min(1, rms * 12);
+    this.onLevel?.(this.level);
+
+    // 2) automatic noise detection: the quiet floor over the last ~3 s
+    this.rmsHist.push(rms);
+    if (this.rmsHist.length > 30) this.rmsHist.shift();
+    const floor = [...this.rmsHist].sort((a, b) => a - b)[Math.floor(this.rmsHist.length * 0.1)] || 1e-4;
+    const now = performance.now();
+    if (now - this.lastNoiseUpdate > 1000 && this.rmsHist.length >= 10) {
+      this.lastNoiseUpdate = now;
+      const floorDb = Math.round(20 * Math.log10(floor + 1e-6));
+      const level = floorDb < -52 ? 'quiet' : floorDb < -42 ? 'normal' : floorDb < -33 ? 'noisy' : 'very-noisy';
+      if (store.get().noise?.level !== level) {
+        store.set((s) => { s.noise = { floorDb, level }; });
+        if ((level === 'noisy' || level === 'very-noisy') && !this.warnedNoise) {
+          this.warnedNoise = true;
+          log('session', `Noisy place detected automatically (${floorDb} dBFS floor)`, { detail: 'Noise gate on · Munshi will double-check numbers' });
+          this.sendText(`[EVENT] The microphone detects a ${level.replace('-', ' ')} environment. From now on, repeat numbers back and ask only for the unclear part. Do not reply to this message.`, true);
+        }
+      }
+    }
+
+    // 3) voice activity on the rep's own voice (raw mic)
+    const thr = Math.max(VOICE_RMS, floor * 2.2);
+    if (rawRms > thr || rms > thr) { this.lastVoiceAt = now; this.lastActiveAt = now; this.voiceActive = true; }
+    if (store.get().live.speaking) { this.lastActiveAt = now; if (this.stopAt) this.stopAt = Math.max(this.stopAt, now + 1200); }
+    if (this.stopAt && now > this.stopAt && !store.get().live.speaking) { this.stopAt = 0; this.stop(); store.set((s) => { s.live = { status: 'idle', sent: true }; }); return; }
+    // Long silence: switch the mic off to save battery and data. One tap brings it back.
+    if (this.lastActiveAt && now - this.lastActiveAt > LiveSession.IDLE_MS && store.get().live.status === 'live') { this.idleStop(); return; }
+    else if (this.voiceActive && now - this.lastVoiceAt > 300) { this.voiceActive = false; this.awaitingFirstAudio = true; }
+
+    if (this.micPaused) return;
+    if (store.get().live.status !== 'live' || this.ws?.readyState !== 1) { if (store.get().live.status === 'connecting') { this.pending.push(out); if (this.pending.length > 80) this.pending.shift(); } return; }
+    // 4) noise gate: between words, turn the background down so it isn't transcribed as random words
+    if (!this.voiceActive && rms < floor * 1.8) {
+      const g = new Float32Array(out.length);
+      for (let i = 0; i < out.length; i++) g[i] = out[i] * 0.15;
+      out = g;
+    }
+    this.ws!.send(JSON.stringify({ realtimeInput: { audio: { data: f32ToPcm16Base64(out), mimeType: 'audio/pcm;rate=16000' } } }));
+  };
+  private pending: Float32Array[] = [];
+  private warm?: { j: any; at: number; passcode?: string };
+  /** Mint a session token in the background so the next tap starts at once. */
+  async prewarm(passcode?: string) {
+    if (store.get().live.status === 'live' || store.get().live.status === 'connecting') return;
+    if (this.warm && Date.now() - this.warm.at < 80_000) return;
+    try {
+      const res = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode }) });
+      if (res.ok) this.warm = { j: await res.json(), at: Date.now(), passcode };
+    } catch {}
   }
 
   private parse(d: unknown): any {
@@ -228,13 +259,15 @@ export class LiveSession {
   }
   private appendLine(line: Line, text: string) {
     line.text += text;
-    store.set((s) => { const l = s.transcript.find((x) => x.id === line.id); if (l) l.text = line.text; });
+    const shown = cleanTranscript(line.text);
+    store.set((s) => { const l = s.transcript.find((x) => x.id === line.id); if (l) l.text = shown; });
   }
   private finalise(who: 'rep' | 'munshi') {
     const line = who === 'rep' ? this.repLine : this.munshiLine;
     if (!line) return;
-    const text = line.text.trim();
-    store.set((s) => { const l = s.transcript.find((x) => x.id === line.id); if (l) { l.final = true; l.text = text; } });
+    const text = cleanTranscript(line.text);
+    // Empty after cleaning (only "<noise>", "{pause}" …): drop the bubble.
+    store.set((s) => { if (!text) { s.transcript = s.transcript.filter((x) => x.id !== line.id); return; } const l = s.transcript.find((x) => x.id === line.id); if (l) { l.final = true; l.text = text; } });
     if (text) log(who, text);
     if (who === 'rep' && text && store.get().settings.autoLang) this.voteLanguage(text);
     if (who === 'rep') this.repLine = undefined; else this.munshiLine = undefined;
@@ -362,3 +395,15 @@ export class LiveSession {
 }
 
 export const live = new LiveSession();
+
+/** What is on screen when the session starts (no greeting is sent, so it goes in the instruction). */
+function startContext() {
+  const s = store.get();
+  const focus = s.shops.find((x) => x.id === s.focusShopId);
+  return `\nAT START: Do NOT greet and do not speak first. Wait silently until spoken to.${focus ? ` The shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) is selected in the app; use it unless another is named.` : ''}${s.activeDraftId ? ` The current order list is draft_id ${s.activeDraftId}; keep adding to it.` : ''}`;
+}
+
+/** Speech-to-text sometimes writes markers like "<noise>", "<no speech>", "{pause}", "[inaudible]". Never show them. */
+export function cleanTranscript(t: string) {
+  return t.replace(/<[^>]{0,40}>/g, ' ').replace(/\{[^}]{0,40}\}/g, ' ').replace(/\[(?:noise|inaudible|music|silence|pause|laughter|no speech)[^\]]{0,20}\]/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+}

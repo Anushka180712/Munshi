@@ -982,3 +982,10 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .haan-step .dot { width: 16px; height: 16px; font-size: 9px; }
 .haan-line { min-width: 4px; }
 .live-mic-btn.is-muted { background: #6b6b6b; box-shadow: 0 4px 0 #444, 0 8px 18px #0003; }
+
+/* Mic button: one look everywhere. Same colour always; the icon says the state.
+   idle = mic · listening (and connecting) = stop square with a soft pulse ring · muted = speaker-off, tap to unmute */
+.live-mic .live-mic-btn, .live-mic.live .live-mic-btn, .live-mic.connecting .live-mic-btn, .live-mic-btn.is-muted { background: var(--terracotta, #b5532f); color: #fff; }
+.live-mic.live .live-mic-btn, .live-mic.connecting .live-mic-btn { animation: none; box-shadow: 0 0 0 0 #b5532f66, 0 2px 0 #7a3418; animation: micring 1.4s ease-out infinite; }
+.live-mic-btn.is-muted { animation: none !important; box-shadow: 0 2px 0 #7a3418 !important; }
+@keyframes micring { 0% { box-shadow: 0 0 0 0 #b5532f66, 0 2px 0 #7a3418; } 100% { box-shadow: 0 0 0 10px #b5532f00, 0 2px 0 #7a3418; } }

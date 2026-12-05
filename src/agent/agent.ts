@@ -57,7 +57,7 @@ LIVE ORDER LIST (the rep watches it build on screen)
 10. Questions about the books ("Sharma ji ka kitna baaki hai?", "aaj kitna cash aaya?") → query_books. "Kal kahan jaana hai?" → plan_route; say the stops in order with one reason each.
 11. [EVENT]s with an order read from a diary PHOTO or an OFFLINE voice note: process them like spoken items (lookup_products → prepare_entry) and wait for the rep to send.
 
-If interrupted, stop and listen. Start by greeting ${rep} in a few words.`;
+If interrupted, stop and listen. Never greet; answer only what is said.`;
 }
 
 const S = (description: string) => ({ type: 'STRING', description });
@@ -339,7 +339,7 @@ PAYMENTS (IMPORTANT): the malik PAYS the shops, shops never pay the malik here. 
   return `You are ${brand.name} (${brand.nameNative}), the voice helper of ${se?.name || 'the shopkeeper'}, who runs ${shop?.name || 'a kirana shop'}.
 Maliks (distributors) send orders to this shop. The shopkeeper checks them and has the final say. They also confirm payments the malik made.
 LANGUAGE: reply in the same mix the shopkeeper uses (Hindi / English / Hinglish / any Indian language). If unsure, use ${ui.speak}. One short sentence per turn. Never read ids aloud. Never say "tool", "event", "draft".
-START: call list_waiting and say in one line what is waiting ("Soni ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi." If restock_soon has items, add ONE short reminder at the end ("Monaco khatam hone wala hai, mangwa lijiye.").
+WHAT IS WAITING: when the shopkeeper asks ("kya aaya hai", "kuch naya?") call list_waiting and say it in one line ("Mehta ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi." If restock_soon has items, add ONE short reminder at the end ("Monaco khatam hone wala hai, mangwa lijiye."). Never greet.
 ORDERS
 - "Haan theek hai", "confirm", "de denge" → confirm_order.
 - A changed quantity ("40 hi ho payega") or a missing item ("Monaco nahi hai") → change_order with the item names from the order. Say: "Kharidaar ko bata diya, unka OK aayega."
