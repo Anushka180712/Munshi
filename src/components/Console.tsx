@@ -414,12 +414,6 @@ function OrdersBoard() {
   };
   return (
     <>
-      {ownerId && <VoiceCmd role="owner" hint={'Boliye: "9 peti chalega", "Apna Stores ka cash de diya"'} items={voiceItems} run={onVoice}
-        actions={[
-          { id: 'final_ok', desc: 'accept the shopkeeper\'s changed quantity (OK, chalega)' },
-          { id: 'cancel_order', desc: 'cancel an order the shopkeeper changed' },
-          { id: 'pay_cash', desc: 'malik paid cash for an order with payment due' },
-        ]} />}
       <div className="ob-head">
         <h4>Orders from your team</h4>
         {repIds.length > 1 && (

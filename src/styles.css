@@ -876,3 +876,12 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .ob-rep { color: var(--ink); }
 .owner-body .stat { padding: 8px 8px; }
 .stat b { text-overflow: clip; }
+
+/* One mic for the whole app */
+.live-mic { position: absolute; right: 12px; bottom: 76px; z-index: 30; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+.live-mic > * { pointer-events: auto; }
+.live-mic-btn { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--terracotta, #b5532f); color: #fff; display: grid; place-items: center; box-shadow: 0 4px 0 #7a3418, 0 8px 18px #0003; }
+.live-mic.live .live-mic-btn { background: #c2412d; animation: livepulse 1.6s ease-in-out infinite; }
+.live-mic.connecting .live-mic-btn { background: var(--indigo, #2d3a6b); }
+.live-mic-cap { max-width: 230px; background: #fffaf0; border: 2px solid var(--marigold, #e8a33d); border-radius: 14px 14px 4px 14px; padding: 8px 10px; font-size: 13px; line-height: 1.35; box-shadow: 0 6px 16px #0002; }
+@keyframes livepulse { 0%, 100% { box-shadow: 0 4px 0 #7a3418, 0 0 0 0 #c2412d55; } 50% { box-shadow: 0 4px 0 #7a3418, 0 0 0 12px #c2412d00; } }

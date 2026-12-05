@@ -1,6 +1,6 @@
 // Gemini Live API client (raw WebSocket, ephemeral token from our server).
 import { brand } from '../../brand.config';
-import { systemInstruction, toolDeclarations, runTool } from '../agent/agent';
+import { instructionFor, toolsFor, runTool } from '../agent/agent';
 import { store, log, metric, currentRepId } from '../backend/store';
 import { startMic, f32ToPcm16Base64, base64ToBytes, pcm16ToF32, decodeTo16k, Player, type MicHandle } from './audio';
 import { kiranaNoise } from './speaker';
@@ -111,8 +111,8 @@ export class LiveSession {
               responseModalities: ['AUDIO'],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: brand.voice } } },
             },
-            systemInstruction: { parts: [{ text: systemInstruction() }] },
-            tools: [{ functionDeclarations: toolDeclarations }],
+            systemInstruction: { parts: [{ text: instructionFor() }] },
+            tools: [{ functionDeclarations: toolsFor() }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             contextWindowCompression: { slidingWindow: {} },
@@ -128,7 +128,7 @@ export class LiveSession {
         if (msg?.setupComplete !== undefined) {
           const ms = performance.now() - t0;
           metric('setup', ms, 'connect');
-          log('session', `Connected to Gemini Live (${j.model})`, { ms: Math.round(ms), ok: true, detail: `voice ${brand.voice} · ${toolDeclarations.length} tools` });
+          log('session', `Connected to Gemini Live (${j.model})`, { ms: Math.round(ms), ok: true, detail: `voice ${brand.voice} · ${toolsFor().length} tools` });
           store.set((s) => { s.live = { status: 'live', model: j.model, listening: true }; });
           ws.onmessage = (e2) => this.handle(this.parse(e2.data));
           res();
@@ -210,7 +210,8 @@ export class LiveSession {
       return;
     }
     // Kick off the greeting
-    this.sendText(`[EVENT] Session started. Greet the rep.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}${store.get().activeDraftId ? ` The current order list is draft_id ${store.get().activeDraftId}; keep adding to it.` : ''}`, true);
+    if (store.get().session?.role === 'shop') this.sendText('[EVENT] Session started. Call list_waiting, then greet the shopkeeper in a few words and say what is waiting.', true);
+    else this.sendText(`[EVENT] Session started. Greet the malik.${focus ? ` The rep has selected the shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) in the app — use it unless they name another.` : ''}${store.get().activeDraftId ? ` The current order list is draft_id ${store.get().activeDraftId}; keep adding to it.` : ''}`, true);
   }
 
   private parse(d: unknown): any {

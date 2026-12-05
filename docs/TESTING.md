@@ -18,7 +18,7 @@ The full flow is tested with Playwright on the **demo page** (`/?demo`), where e
 4. Or the shopkeeper writes "60 nahi, 40 hi ho payega" → the malik sees 60 struck, 40 shown, and presses **OK, chalega** (Orders tab or Munshi tab) → saved.
 5. Malik presses **Paid cash** or **Pay** (mock UPI) in Orders → Due → shopkeeper sees **Received / Not received** → Received → the malik's order moves to **Paid**.
 6. Shopkeeper sets a UPI ID → the malik's pay sheet uses it.
-7. Voice commands: a spoken "haan paise mil gaye" on the shopkeeper's mic bar marks the payment received.
+7. One mic (typed into the live session): shopkeeper "Parle-G 40 peti hi ho payega, Monaco nahi hai" → order changed to 40 and Monaco struck; "khata dikhao" → Khata tab. Malik on the Orders tab: "Apna Stores wala chalega" → saved; "Apna Stores ko cash de diya" → payment waiting for the shop; "khata kholo" → Khata tab. All passed.
 
 Steps 2, 3 and 5 passed 3 runs in a row after the rep role was removed; steps 4, 6 and 7 were tested on their own earlier.
 

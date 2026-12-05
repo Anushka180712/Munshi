@@ -122,9 +122,11 @@ export type State = {
   /** This phone's last known GPS (asked once, not tracked). */
   myGps?: { lat: number; lng: number; at: number; acc?: number; manual?: boolean };
   syncStatus?: 'local' | 'connecting' | 'live' | 'error';
+  /** A screen Munshi was asked to open ("khata dikhao"); the app switches tab and clears it. */
+  navTab?: string;
 };
 
-export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus', 'myGps'] as const;
+export const LOCAL_KEYS = ['session', 'settings', 'live', 'transcript', 'activeDraftId', 'focusShopId', 'noise', 'syncStatus', 'myGps', 'navTab'] as const;
 export const SHARED_KEYS = ['users', 'links', 'voiceNotes', 'payments', 'shops', 'products', 'drafts', 'orders', 'ledger', 'visits', 'receipts', 'timeline', 'metrics', 'voiceprints', 'offlineQueue', 'route', 'ownerSummary', 'waRetries', 'repEvents'] as const;
 export type SharedKey = (typeof SHARED_KEYS)[number];
 

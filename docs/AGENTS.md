@@ -31,6 +31,27 @@ Built per session from the logged-in malik, their company and their linked shops
 | `plan_route` | `api.planRoute` | Orders the day's shops by distance and due visits |
 | `send_link_request` | `api.requestLink` | Asks a shop to connect with the malik |
 
+## One mic for the whole app
+
+A floating mic (`src/components/LiveMic.tsx`) sits on every screen of both apps. The same Gemini Live session keeps running when the tab changes. `instructionFor()` and `toolsFor()` in `agent.ts` pick the instructions and tools by role.
+
+Extra malik tools: `open_tab` (munshi, orders, shops, khata, me), `my_orders` (needs final OK, at shop, payment due), `pay_order` (cash or UPI). "Chalega" on a changed order calls `commit_entry`; "cancel" calls `cancel_entry`.
+
+Shopkeeper tools:
+
+| Tool | What it does |
+|---|---|
+| `list_waiting` | New orders, payments to confirm, link requests |
+| `confirm_order` | Yes to an order as it is |
+| `change_order` | New quantities and items they cannot give ("Parle-G 40 hi ho payega, Monaco nahi hai"); the malik then gives the final OK |
+| `reject_order` | No to the whole order, with a reason |
+| `note_order` | A note to the malik without changing the order |
+| `answer_payment` | Money received or not |
+| `answer_link` | Accept or deny a malik's link request |
+| `open_tab` | inbox, khata, items, me |
+
+When a new order, payment or link request reaches the shopkeeper while the mic is on, the app tells Munshi, and Munshi says it.
+
 ## Events back to the agent
 
 When something happens on another phone (shop confirmed, shop changed quantity, payment received), `api.ts` adds a `repEvents` entry. The malik's phone reads it and Munshi says it, for example "Shop ne 40 bola, chalega?".

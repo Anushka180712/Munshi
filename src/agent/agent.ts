@@ -2,7 +2,7 @@
 import { live } from '../lib/live';
 import { brand } from '../../brand.config';
 import * as api from '../backend/api';
-import { store, log, metric } from '../backend/store';
+import { store, log, metric, currentRepId as currentUserId } from '../backend/store';
 import { LANGS } from '../i18n';
 
 export function systemInstruction() {
@@ -172,7 +172,9 @@ export async function runTool(name: string, args: any): Promise<unknown> {
   const t0 = performance.now();
   let result: any;
   try {
-    switch (name) {
+    const app = await runAppTool(name, args);
+    if (app !== undefined) result = app;
+    else switch (name) {
       case 'find_shop': result = api.findShop(String(args.query || '')); break;
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
       case 'prepare_entry': result = api.prepareEntry(args); break;
@@ -199,3 +201,186 @@ export async function runTool(name: string, args: any): Promise<unknown> {
 }
 
 export const isDemoReady = () => store.get().voiceprints.length > 0;
+
+// ───────────────────────── one mic for the whole app ─────────────────────────
+// The same Live session works on every tab. It can open tabs, and the shopkeeper gets their own set of tools.
+
+const role = () => store.get().session?.role;
+const shopIdNow = () => { const se = store.get().session; return se?.role === 'shop' ? se.shopId : ''; };
+const B = (description: string) => ({ type: 'BOOLEAN', description });
+
+const MALIK_TABS = ['munshi', 'orders', 'shops', 'khata', 'me'];
+const SHOP_TABS = ['inbox', 'khata', 'items', 'me'];
+
+const malikExtra = [
+  {
+    name: 'open_tab',
+    description: 'Open a screen of the app when the malik asks ("orders dikhao", "khata kholo", "dukaanein dikhao").',
+    parameters: { type: 'OBJECT', properties: { tab: { type: 'STRING', enum: MALIK_TABS, description: 'munshi = order list, orders = all orders and payments, shops = shops and map, khata = books, me = profile' } }, required: ['tab'] },
+  },
+  {
+    name: 'my_orders',
+    description: 'List orders that need the malik: shopkeeper changed something (needs final OK), waiting at the shop, or payment due. Use before acting on an order the malik names by shop.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'pay_order',
+    description: 'The malik paid a saved order (cash or UPI). The shopkeeper then says Received / Not received.',
+    parameters: { type: 'OBJECT', properties: { order_id: S('Order id from my_orders'), mode: { type: 'STRING', enum: ['cash', 'upi'] } }, required: ['order_id', 'mode'] },
+  },
+];
+
+const shopTools = [
+  {
+    name: 'list_waiting',
+    description: 'What is waiting for this shopkeeper: new orders to check, payments to confirm, link requests. Call at the start and whenever unsure.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'confirm_order',
+    description: 'Shopkeeper says yes to an order as it is ("haan theek hai", "confirm", "bhej do maal").',
+    parameters: { type: 'OBJECT', properties: { order_id: S('Order id from list_waiting'), said: S('What they said') }, required: ['order_id'] },
+  },
+  {
+    name: 'change_order',
+    description: 'Shopkeeper changes an order: new quantities ("Parle-G 40 hi ho payega") and/or items they cannot give ("Monaco nahi hai"). The malik then gives the final OK.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        order_id: S('Order id'),
+        said: S('Their words, short'),
+        changes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { item: S('Item name as in the order'), qty: N('New quantity') }, required: ['item', 'qty'] } },
+        unavailable: { type: 'ARRAY', items: S('Item name they cannot give') },
+      },
+      required: ['order_id'],
+    },
+  },
+  {
+    name: 'reject_order',
+    description: 'Shopkeeper says no to the whole order.',
+    parameters: { type: 'OBJECT', properties: { order_id: S('Order id'), reason: S('Why, in their words') }, required: ['order_id'] },
+  },
+  {
+    name: 'note_order',
+    description: 'Send a short note to the malik about an order without changing it.',
+    parameters: { type: 'OBJECT', properties: { order_id: S('Order id'), text: S('The note') }, required: ['order_id', 'text'] },
+  },
+  {
+    name: 'answer_payment',
+    description: 'Shopkeeper says if the money for an order came ("haan mil gaye" / "nahi mile").',
+    parameters: { type: 'OBJECT', properties: { received: B('true if received'), payment_id: S('Payment id from list_waiting; leave empty for all waiting payments') }, required: ['received'] },
+  },
+  {
+    name: 'answer_link',
+    description: 'Accept or deny a malik who asked to connect with the shop.',
+    parameters: { type: 'OBJECT', properties: { accept: B('true to accept'), link_id: S('Link id from list_waiting; empty = all') }, required: ['accept'] },
+  },
+  {
+    name: 'open_tab',
+    description: 'Open a screen ("khata dikhao", "mere items kholo").',
+    parameters: { type: 'OBJECT', properties: { tab: { type: 'STRING', enum: SHOP_TABS, description: 'inbox = orders and payments, khata = books, items = my prices and stock, me = my shop' } }, required: ['tab'] },
+  },
+];
+
+export function toolsFor() { return role() === 'shop' ? shopTools : [...toolDeclarations, ...malikExtra]; }
+
+export function instructionFor() {
+  if (role() !== 'shop') return systemInstruction() + `
+ONE MIC FOR THE WHOLE APP
+- The malik may be on any screen. "orders dikhao", "khata kholo", "dukaanein" → open_tab. Say it in 2-3 words.
+- "Apna Stores wala chalega / OK kar do" for an order the shopkeeper changed → my_orders, then commit_entry with that order_id. "Cancel kar do" → cancel_entry.
+- "Apna Stores ko cash de diya" / "UPI kar diya" → my_orders, then pay_order. Say that the shopkeeper will confirm.`;
+  const s = store.get();
+  const se = s.session as { name: string; shopId: string } | undefined;
+  const shop = s.shops.find((x) => x.id === se?.shopId);
+  const ui = LANGS[s.settings.lang] ?? LANGS.english;
+  return `You are ${brand.name} (${brand.nameNative}), the voice helper of ${se?.name || 'the shopkeeper'}, who runs ${shop?.name || 'a kirana shop'}.
+Maliks (distributors) send orders to this shop. The shopkeeper checks them and has the final say. They also confirm payments the malik made.
+LANGUAGE: reply in the same mix the shopkeeper uses (Hindi / English / Hinglish / any Indian language). If unsure, use ${ui.speak}. One short sentence per turn. Never read ids aloud. Never say "tool", "event", "draft".
+START: call list_waiting and say in one line what is waiting ("Soni ji ka order aaya hai: 5 peti Parle-G, 2880 rupaye. Theek hai?"). If nothing, say "Abhi kuch naya nahi."
+ORDERS
+- "Haan theek hai", "confirm", "de denge" → confirm_order.
+- A changed quantity ("40 hi ho payega") or a missing item ("Monaco nahi hai") → change_order with the item names from the order. Say: "Malik ko bata diya, unka OK aayega."
+- "Nahi chahiye", "galat hai" for the whole order → reject_order with the reason.
+- Anything else for the malik ("kal tak aayega") → note_order.
+PAYMENTS: "paise mil gaye" → answer_payment received true; "nahi mile" → false.
+LINKS: "haan jod do" → answer_link accept true; "mana karo" → false.
+SCREENS: "khata dikhao", "mere items", "inbox" → open_tab.
+Messages starting with [EVENT] come from the app (a new order or payment arrived). Tell the shopkeeper in one short line and ask what to do.
+Never confirm, change or answer anything the shopkeeper did not say.`;
+}
+
+function matchItem(d: { items: { sku: string; name: string }[] }, name: string) {
+  const q = name.toLowerCase().trim();
+  return d.items.find((i) => i.name.toLowerCase() === q) || d.items.find((i) => i.name.toLowerCase().includes(q) || q.includes(i.name.toLowerCase().split(' ')[0]));
+}
+
+export async function runAppTool(name: string, args: any): Promise<unknown | undefined> {
+  const s = store.get();
+  if (name === 'open_tab') {
+    const tabs = role() === 'shop' ? SHOP_TABS : MALIK_TABS;
+    if (!tabs.includes(args.tab)) return { ok: false, error: `Tab must be one of ${tabs.join(', ')}` };
+    store.set((st) => { st.navTab = String(args.tab); });
+    return { ok: true, opened: args.tab };
+  }
+  if (name === 'my_orders') {
+    const me = currentUserId();
+    const shopName = (id: string) => s.shops.find((x) => x.id === id)?.name;
+    const mine = s.drafts.filter((d) => d.repId === me);
+    return {
+      needs_final_ok: mine.filter((d) => d.status === 'shop_verified').map((d) => ({ order_id: d.id, shop: shopName(d.shopId), total: d.orderTotal, changes: d.items.filter((i) => i.askedQty != null || i.unavailable).map((i) => i.unavailable ? `${i.name} not available` : `${i.name} ${i.askedQty}→${i.qty}`) })),
+      at_shop: mine.filter((d) => d.status === 'awaiting_shopkeeper').map((d) => ({ order_id: d.id, shop: shopName(d.shopId), total: d.orderTotal })),
+      payment_due: mine.filter((d) => d.status === 'committed' && ['unpaid', 'rejected'].includes(api.orderPay(d).status)).map((d) => ({ order_id: d.id, shop: shopName(d.shopId), due: api.orderPay(d).due, shop_said_not_received: api.orderPay(d).status === 'rejected' })),
+    };
+  }
+  if (name === 'pay_order') { const r = api.payOrder(String(args.order_id), args.mode === 'upi' ? 'upi' : 'cash', 'malik'); return r.ok ? { ...r, say: 'Paid. The shopkeeper will confirm Received.' } : r; }
+  if (role() !== 'shop') return undefined;
+  const shopId = shopIdNow();
+  const myDraft = (id: string) => s.drafts.find((d) => d.id === id && d.shopId === shopId);
+  const who = (id?: string) => s.users.find((u) => u.id === id)?.name || 'Malik';
+  switch (name) {
+    case 'list_waiting':
+      return {
+        orders: s.drafts.filter((d) => d.shopId === shopId && d.status === 'awaiting_shopkeeper').map((d) => ({ order_id: d.id, from: who(d.repId), items: d.items.filter((i) => !i.unavailable).map((i) => `${i.qty} ${i.unit} ${i.name}`), total: d.orderTotal, requests: (d.requests || []).map((r) => `${r.qty || ''} ${r.text}`.trim()) })),
+        payments: s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed').map((p) => ({ payment_id: p.id, from: who(p.repId), amount: p.amount, mode: p.mode })),
+        link_requests: s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep').map((l) => ({ link_id: l.id, from: who(l.repId) })),
+      };
+    case 'confirm_order': {
+      const d = myDraft(String(args.order_id));
+      if (!d || d.status !== 'awaiting_shopkeeper') return { ok: false, error: 'No such order waiting' };
+      const sh = s.shops.find((x) => x.id === shopId)!;
+      api.recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: sh.gps, transcript: String(args.said || ''), intent: 'yes', verified: true, reason: 'Shopkeeper said yes to Munshi in their own app' });
+      return { ok: true, say: 'Confirmed. It will be saved in the books.' };
+    }
+    case 'change_order': {
+      const d = myDraft(String(args.order_id));
+      if (!d) return { ok: false, error: 'No such order' };
+      const qty = ((args.changes || []) as { item: string; qty: number }[]).map((c) => ({ sku: matchItem(d, String(c.item))?.sku || '', qty: Number(c.qty) })).filter((c) => c.sku && c.qty >= 0);
+      const off = ((args.unavailable || []) as string[]).map((n) => matchItem(d, String(n))?.sku || '').filter(Boolean);
+      if (!qty.length && !off.length) return { ok: false, error: 'Could not match the items. Ask which item.' };
+      const r = api.applyShopNote(d.id, String(args.said || ''), qty, off);
+      return { ok: true, changed: r.changed, say: 'Told the malik; they will give the final OK.' };
+    }
+    case 'reject_order': {
+      const d = myDraft(String(args.order_id));
+      if (!d) return { ok: false, error: 'No such order' };
+      const sh = s.shops.find((x) => x.id === shopId)!;
+      api.recordShopkeeperReply(d.id, { method: 'voice', at: Date.now(), gps: sh.gps, transcript: String(args.reason || ''), intent: 'no', verified: false, reason: String(args.reason || 'Shopkeeper said no') });
+      return { ok: true };
+    }
+    case 'note_order': { const d = myDraft(String(args.order_id)); if (!d) return { ok: false, error: 'No such order' }; api.addMessage(d.id, 'shop', String(args.text || '')); return { ok: true }; }
+    case 'answer_payment': {
+      const ps = s.payments.filter((p) => p.shopId === shopId && p.status === 'claimed' && (!args.payment_id || p.id === args.payment_id));
+      if (!ps.length) return { ok: false, error: 'No payment waiting' };
+      ps.forEach((p) => api.shopAnswerPayment(p.id, !!args.received));
+      return { ok: true, count: ps.length };
+    }
+    case 'answer_link': {
+      const ls = s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && (!args.link_id || l.id === args.link_id));
+      if (!ls.length) return { ok: false, error: 'No request waiting' };
+      ls.forEach((l) => api.respondLink(l.id, args.accept ? 'connected' : 'denied'));
+      return { ok: true, count: ls.length };
+    }
+  }
+  return undefined;
+}

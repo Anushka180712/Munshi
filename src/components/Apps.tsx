@@ -10,6 +10,7 @@ import { ShopInbox, ShopKhata, ShopItems, VoiceSetup, PinShop, ShopDetails, MyRe
 import { Console, useOwnerBadges } from './Console';
 import { Header, BottomNav, MeScreen, AppFrame } from './Shell';
 import { useT } from '../strings';
+import { LiveMic, useNavTab } from './LiveMic';
 
 export function RepApp() {
   const t = useT();
@@ -96,10 +97,12 @@ export function ShopkeeperApp({ shopId }: { shopId: string }) {
   const [tab, setTab] = useState<'inbox' | 'khata' | 'items' | 'me'>('inbox');
   const shop = useStore((s) => s.shops.find((x) => x.id === shopId));
   const waiting = useStore((s) => s.drafts.filter((d) => d.shopId === shopId && d.status === 'awaiting_shopkeeper').length + s.links.filter((l) => l.shopId === shopId && l.status === 'pending' && l.requestedBy === 'rep').length);
+  useNavTab({ inbox: 'inbox', khata: 'khata', items: 'items', me: 'me' } as const, setTab);
   if (!shop) return null;
   return (
     <AppFrame>
       <Header title={shop.name} />
+      <LiveMic shopId={shopId} />
       <main className="m-body">
         {tab === 'inbox' && <ShopInbox shopId={shopId} onPin={() => setTab('me')} />}
         {tab === 'khata' && <ShopKhata shopId={shopId} />}
@@ -127,6 +130,7 @@ export function OwnerApp({ admin = false }: { admin?: boolean }) {
   const [tab, setTab] = useState<'voice' | 'owner' | 'shops' | 'books' | 'me'>('voice');
   const ownerId = useStore((s) => s.session?.userId || '');
   const b = useOwnerBadges(ownerId);
+  useNavTab({ munshi: 'voice', orders: 'owner', shops: 'shops', khata: 'books', me: 'me' } as const, setTab);
   // Ask for the phone's location once (for nearby shops and link requests). Not tracked continuously.
   useEffect(() => {
     if (admin) return;
@@ -150,6 +154,7 @@ export function OwnerApp({ admin = false }: { admin?: boolean }) {
         {(tab === 'owner' || tab === 'books') && <Console mode="owner" only={tab} />}
         {tab === 'me' && <MeScreen />}
       </main>
+      {tab !== 'voice' && <LiveMic />}
       <BottomNav
         cur={tab}
         set={setTab}

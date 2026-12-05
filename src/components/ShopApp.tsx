@@ -58,7 +58,6 @@ export function ShopInbox({ shopId, onPin }: { shopId: string; onPin?: () => voi
       {!shop.pinned && onPin && (
         <button className="card pin-nudge" onClick={onPin}>📍 {t('pin_hint')} →</button>
       )}
-      <ShopVoice shopId={shopId} />
       <PaidBox shopId={shopId} />
       {requests.length > 0 && <h3 className="sec-h">{t('link_requests')}</h3>}
       {requests.map((l) => <LinkRequest key={l.id} linkId={l.id} shopId={shopId} />)}
