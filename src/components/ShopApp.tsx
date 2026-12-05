@@ -1,6 +1,6 @@
 // The shopkeeper's side of Munshi: connection requests, orders to confirm (with the final say on
 // price), a clean khata with filters, their own price list, and one-time voice setup.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useStore, store, log, metric, inr, type Draft } from '../backend/store';
 import { VoiceCmd } from './VoiceCmd';
@@ -516,6 +516,18 @@ export function ShopItems({ shopId }: { shopId: string }) {
   const [base, setBase] = useState(() => JSON.stringify(rows));
   const changed = JSON.stringify(rows) === base ? 0 : Math.max(1, rows.filter((r) => !base.includes(JSON.stringify(r))).length + (JSON.parse(base) as Row[]).filter((b) => !rows.some((r) => r.sku === b.sku)).length);
   const timer = useRef<number>();
+  // Live update: when Munshi (voice) or the other phone changes stock, price or the item list, show it at once.
+  // Rows the shopkeeper is still editing here are kept; everything else follows the books.
+  const fresh = JSON.stringify((shop.catalog || []).map((c) => { const p = products.find((x) => x.sku === c.sku); return p ? rowOf(p, c) : null; }).filter(Boolean));
+  useEffect(() => {
+    if (fresh === base) return;
+    const next = JSON.parse(fresh) as Row[];
+    const old = JSON.parse(base) as Row[];
+    const edited = rows.filter((r) => { const b = old.find((x) => x.sku === r.sku); return !b || JSON.stringify(b) !== JSON.stringify(r); });
+    const merged = [...edited.filter((r) => !next.some((n) => n.sku === r.sku) && !old.some((o) => o.sku === r.sku)), ...next.map((n) => edited.find((e) => e.sku === n.sku) || n)];
+    setRows(merged);
+    setBase(fresh);
+  }, [fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useState('');
   const [newRate, setNewRate] = useState('');
   const [newList, setNewList] = useState('');
