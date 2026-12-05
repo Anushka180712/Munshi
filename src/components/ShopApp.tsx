@@ -551,7 +551,7 @@ export function ShopItems({ shopId }: { shopId: string }) {
       <h3 className="sec-h">{t('my_items')}</h3>
       <form className="add-item card" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input list="shop-add-items" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('add_item_hint')} aria-label={t('add_item_hint')} />
-        <datalist id="shop-add-items">{products.filter((p) => !rows.some((r) => r.sku === p.sku)).map((p) => <option key={p.sku} value={p.name} />)}</datalist>
+        <datalist id="shop-add-items">{products.filter((p) => !p.sku.startsWith("OWN-") && !rows.some((r) => r.sku === p.sku)).map((p) => <option key={p.sku} value={p.name} />)}</datalist>
         <button className="btn-a ok" disabled={!q.trim()}>+ {t('add')}</button>
         {!!q.trim() && (
           <div className="add-fields">
