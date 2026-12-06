@@ -290,6 +290,7 @@ export class LiveSession {
     if (m.serverContent) {
       const sc = m.serverContent;
       if (sc.inputTranscription?.text) {
+        this.stopAt = 0; // the user is still talking: keep the mic on
         if (!this.repLine) this.repLine = this.pushLine('rep', '');
         this.appendLine(this.repLine, sc.inputTranscription.text);
       }

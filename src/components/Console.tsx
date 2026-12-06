@@ -461,7 +461,7 @@ function OrdersBoard() {
               </div>
               {d.status === 'shop_verified' && ownerId && (
                 <div className="appr-actions">
-                  <button className="btn ok" onClick={() => repFinalApprove(d.id, 'malik')}><Icon name="check" size={15} /> OK, chalega · {inr(d.orderTotal)}</button>
+                  <button className="btn ok" onClick={() => repFinalApprove(d.id, 'malik')}><Icon name="check" size={15} /> Approve · {inr(d.orderTotal)}</button>
                   <button className="btn" onClick={() => { if (confirm('Cancel this order?')) rejectShopChanges(d.id, 'malik'); }}><Icon name="x" size={15} /> Cancel order</button>
                 </div>
               )}

@@ -299,7 +299,7 @@ export function prepareEntry(a: PrepareArgs) {
     next_step: (overLimit && !(prev && prev.newBalance > shop.creditLimit)
       ? `Heads-up only: new balance ${inr(newBalance)} is above this shop's limit ${inr(shop.creditLimit)}. Mention it ONCE in a few words. Do NOT ask the owner unless the rep asks. ` : '') +
       (sentBefore ? `The earlier order (${sentBefore.id}) was already sent and is NOT changed. This is a NEW separate order for ${shop.name}; say so in a few words ("naya order"). ` : '') +
-       'The list is on the rep\'s screen. Say what you added in a few words' + (draft.version === 1 ? ', then ask once: "Bhej dun?" (English: "Shall I send it?") — unless the same sentence already said send' : '') + '. Keep listening for more items. Call request_shopkeeper_confirmation only when the rep says to send (bhej do / confirm / send / haan) or presses Send.',
+       (store.get().session?.role === 'owner' ? 'Now call request_shopkeeper_confirmation for this draft_id in the same turn (the shopkeeper confirms every order; never ask the kharidaar "Bhej dun?"), then say in one line it went to the dukaandaar for confirmation.' : 'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation when the rep says to send or presses Send.'),
     ...(sentBefore ? { new_order: true, earlier_order_unchanged: sentBefore.id } : {}),
   };
 }
@@ -825,7 +825,7 @@ export function applyShopNote(draftId: string, said: string, qtyChanges: { sku: 
     }
   });
   notifyRep(changed.length
-    ? `[EVENT] Shopkeeper ${shop.owner} replied: "${said}". Changes: ${changed.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Ask the rep in ONE short line, e.g. "Dukaandaar sirf 40 lega. 40 chalega?" If yes → commit_entry ${draftId}. If they want to cancel → cancel_entry. If they want to change → prepare_entry.`
+    ? `[EVENT] Shopkeeper ${shop.owner} replied: "${said}". Changes: ${changed.join('; ')}. New total ${inr(store.get().drafts.find((y) => y.id === draftId)!.orderTotal)}. Ask the rep in ONE short line, e.g. "Dukaandaar sirf 40 lega. 40 chalega?" If they say ANY yes (haan / theek hai / OK / yes / approve / sahi hai / chalega / kar do / done / go ahead) → commit_entry ${draftId}. If they want to cancel → cancel_entry. If they want to change → prepare_entry.`
     : `[EVENT] Shopkeeper wrote on ${draftId}: "${said}". Tell the rep in one short line.`, d.repId);
   log('confirm', changed.length ? `Shopkeeper changed the order: ${changed.join('; ')}` : 'Shopkeeper sent a note', { ok: true, detail: said });
   return { changed };
