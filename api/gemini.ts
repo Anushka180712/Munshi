@@ -112,10 +112,11 @@ export async function POST(req: Request): Promise<Response> {
               {
                 text:
                   `You are Munshi, the voice clerk of ${b.company}. Write the 8 PM spoken summary for the owner, ${b.owner}. ` +
-                  'Speak in warm, natural Hinglish (Roman script), max 60 words, short sentences, like a trusted munshi talking. ' +
+                  (b.lang === 'english' ? 'Speak in warm, plain Indian English (no Hindi words; say "rupees", not "rupaye"), max 60 words, short sentences, like a trusted munshi talking. Do not greet. ' : 'Speak in warm, natural Hinglish (Roman script), max 60 words, short sentences, like a trusted munshi talking. ') +
+                  'Use the numbers in data.totals exactly as given; never add up amounts yourself. ' +
                   'Cover: total orders and value, which shops, what the owner paid to shops (paidToShops, confirmed by the shopkeeper) and what is still to pay, anything pending/rejected/flagged, and one smart suggestion (stock, credit risk). The owner PAYS shops, never say cash was collected from shops. ' +
                   'Use ONLY facts from the data below; never invent shops, amounts or plans. ' +
-                  'No markdown, no bullet points, numbers in Indian style (e.g. 12,500 rupaye).\n\nToday\'s data (JSON):\n' +
+                  'No markdown, no bullet points, numbers in Indian style (e.g. 12,500).\n\nToday\'s data (JSON):\n' +
                   JSON.stringify(b.data),
               },
             ],

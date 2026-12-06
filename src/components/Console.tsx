@@ -310,8 +310,15 @@ function Owner() {
       stillToPay: s.drafts.filter((d) => d.status === 'committed' && orderPay(d).status !== 'received').map((d) => ({ shop: shopName(d.shopId), amount: d.orderTotal })),
       nearCreditLimit: s.shops.filter((x) => x.balance / x.creditLimit > 0.8).map((x) => `${x.name} ${inr(x.balance)}/${inr(x.creditLimit)}`),
     };
+    // Totals worked out here, so the summary never adds numbers itself.
+    const totals = {
+      ordersToday: data.entries.length,
+      orderValueToday: data.entries.reduce((a, e) => a + (e.order || 0), 0),
+      paidToShopsToday: data.paidToShops.reduce((a, p) => a + p.amount, 0),
+      stillToPayTotal: data.stillToPay.reduce((a, p) => a + p.amount, 0),
+    };
     try {
-      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', textOnly: true, data, company: me?.company || 'your business', owner: me?.name || 'Malik ji' }) });
+      const r = await fetch('/api/gemini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'summary', textOnly: true, data: { ...data, totals }, lang: s.settings.lang, company: me?.company || 'your business', owner: me?.name || 'Malik ji' }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const ms = performance.now() - t0;
@@ -338,7 +345,7 @@ function Owner() {
         // Fallback when the free Gemini voice quota is used up: the browser's own Hindi voice for the rest.
         usedBrowser = true;
         const u = new SpeechSynthesisUtterance(parts.slice(k).join(' '));
-        u.lang = 'hi-IN';
+        u.lang = s.settings.lang === 'english' ? 'en-IN' : 'hi-IN';
         u.rate = 1.02;
         stop.signal.addEventListener('abort', () => speechSynthesis.cancel());
         await new Promise((res) => { u.onend = res; u.onerror = res; speechSynthesis.speak(u); });
