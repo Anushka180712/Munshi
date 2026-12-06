@@ -156,7 +156,7 @@ export function lookupProducts(names: string[], shopId?: string) {
 // ───────────────────────── prepare_entry ─────────────────────────
 type PrepareArgs = {
   shop_id: string;
-  items: { sku: string; qty_peti?: number; qty?: number; unit?: 'peti' | 'packet'; rate_per_peti?: number; discount_pct?: number }[];
+  items: { sku?: string; name?: string; qty_peti?: number; qty?: number; unit?: 'peti' | 'packet'; rate_per_peti?: number; discount_pct?: number }[];
   discount_pct?: number;
   payment_amount?: number;
   payment_mode?: 'cash' | 'upi' | 'cheque' | 'none';
@@ -166,9 +166,27 @@ type PrepareArgs = {
 
 export function prepareEntry(a: PrepareArgs) {
   const s = store.get();
-  const shop = s.shops.find((x) => x.id === (a.shop_id || s.focusShopId));
-  if (!shop) return { ok: false, error: `Unknown shop_id ${a.shop_id}. Call find_shop first.` };
+  let shop = s.shops.find((x) => x.id === (a.shop_id || s.focusShopId));
+  // Fast path: the shop and items can come as spoken names, so one call is enough (no find_shop / lookup_products first).
+  if (!shop && a.shop_id) {
+    const f = findShop(String(a.shop_id)) as any;
+    if (!f.found || !f.shop_id) return { ok: false, ...f };
+    if (f.linked === false) return { ok: false, ...f };
+    shop = store.get().shops.find((x) => x.id === f.shop_id);
+  }
+  if (!shop) return { ok: false, error: `Unknown shop ${a.shop_id}. Call find_shop first.` };
   a = { ...a, shop_id: shop.id };
+  const unresolved: unknown[] = [];
+  a.items = (a.items || []).flatMap((it) => {
+    if (it.sku && s.products.some((p) => p.sku === it.sku)) return [it];
+    const q = String(it.name || it.sku || '').trim();
+    if (!q) return [];
+    const r = lookupProducts([q], shop!.id)[0] as any;
+    if (r.found && r.sku) return [{ ...it, sku: r.sku }];
+    unresolved.push(r);
+    return [];
+  });
+  if (unresolved.length && !a.items.length) return { ok: false, error: 'Item not found', items: unresolved };
   const rep = currentRepId();
   const link = linkOf(rep, shop.id);
   if (rep && link?.status !== 'connected') return { ok: false, error: `${shop.name} is not linked with this rep yet (${link?.status || 'no request'}). Send a link request first; orders start after the shopkeeper accepts.` };
@@ -196,6 +214,10 @@ export function prepareEntry(a: PrepareArgs) {
     const rate = unit === 'peti' ? Math.round(petiRate) : Math.round((petiRate / p.packsPerPeti) * 100) / 100;
     items.push({ sku: p.sku, name: p.name, qty: q, unit, rate, amount: Math.round(q * rate), packs: unit === 'peti' ? q * p.packsPerPeti : q });
   }
+  // An order that is already sent (with the malik, with the shopkeeper, or confirmed) is never changed here:
+  // anything new becomes a NEW order that needs its own send and its own confirmation.
+  const sentBefore = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id && ['owner_approval', 'awaiting_shopkeeper', 'confirmed'].includes(d.status)) : undefined;
+  if (sentBefore) a = { ...a, draft_id: undefined };
   const prevDraft = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id) : undefined;
   // Keep the shopkeeper's ticks (items they cannot supply) when the rep edits the list.
   items.forEach((i) => { const p = prevDraft?.items.find((x) => x.sku === i.sku); if (p?.unavailable) i.unavailable = true; if (p?.off) i.off = true; });
@@ -243,7 +265,7 @@ export function prepareEntry(a: PrepareArgs) {
     repId: prev?.repId ?? rep,
     messages: prev?.messages ?? [],
     requests: prev?.requests,
-    status: prev && (prev.status === 'awaiting_shopkeeper' || prev.status === 'owner_approval') ? prev.status : 'draft', // after shopkeeper changes, editing starts a new round
+    status: 'draft', // any edit (also after the shopkeeper's changes) must be sent again and confirmed again
     wa: prev?.status === 'awaiting_shopkeeper' ? prev.wa : undefined,
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
@@ -271,11 +293,14 @@ export function prepareEntry(a: PrepareArgs) {
     order_total: orderTotal,
     new_balance: newBalance,
     problems,
+    ...(unresolved.length ? { not_added: unresolved } : {}),
     changes,
     over_credit_limit: overLimit,
     next_step: (overLimit && !(prev && prev.newBalance > shop.creditLimit)
       ? `Heads-up only: new balance ${inr(newBalance)} is above this shop's limit ${inr(shop.creditLimit)}. Mention it ONCE in a few words. Do NOT ask the owner unless the rep asks. ` : '') +
-       'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation only when the rep says to send (bhej do / confirm / send) or presses Send.',
+      (sentBefore ? `The earlier order (${sentBefore.id}) was already sent and is NOT changed. This is a NEW separate order for ${shop.name}; say so in a few words ("naya order"). ` : '') +
+       'The list is on the rep\'s screen. Say what you added in a few words' + (draft.version === 1 ? ', then ask once: "Bhej dun?" (English: "Shall I send it?") — unless the same sentence already said send' : '') + '. Keep listening for more items. Call request_shopkeeper_confirmation only when the rep says to send (bhej do / confirm / send / haan) or presses Send.',
+    ...(sentBefore ? { new_order: true, earlier_order_unchanged: sentBefore.id } : {}),
   };
 }
 
