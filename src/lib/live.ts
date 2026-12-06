@@ -402,7 +402,14 @@ export const live = new LiveSession();
 function startContext() {
   const s = store.get();
   const focus = s.shops.find((x) => x.id === s.focusShopId);
-  return `\nAT START: Do NOT greet and do not speak first. Wait silently until spoken to.${focus ? ` The shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) is selected in the app; use it unless another is named.` : ''}${s.activeDraftId ? ` The current order list is draft_id ${s.activeDraftId}; keep adding to it.` : ''}`;
+  return `\nAT START: Do NOT greet and do not speak first. Wait silently until spoken to.${focus ? ` The shop "${focus.name}" (shop_id ${focus.id}, ${focus.area}) is selected in the app; use it unless another is named.` : ''}${(() => {
+    const d = s.drafts.find((x) => x.id === s.activeDraftId);
+    if (!d || ['committed', 'cancelled'].includes(d.status)) return '';
+    const shop = s.shops.find((x) => x.id === d.shopId)?.name;
+    const items = d.items.map((i) => `${i.qty} ${i.unit} ${i.name}`).join(', ');
+    if (d.status === 'draft') return ` The current order list is draft_id ${d.id} for ${shop} (${items}); keep adding to it.`;
+    return ` The LAST ORDER you sent is draft_id ${d.id} for ${shop}: ${items} (status ${d.status}). If the user corrects it ("make it 4", "change the shop", "cancel that"), act on THIS order (prepare_entry with draft_id ${d.id} and correction true, or cancel_entry). A brand-new order is a new draft without draft_id.`;
+  })()}`;
 }
 
 /** Speech-to-text often mishears shop names ("Apple Store" for "Apna Stores"). Show the user's own shop name instead:

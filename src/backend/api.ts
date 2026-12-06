@@ -170,6 +170,7 @@ type PrepareArgs = {
   payment_mode?: 'cash' | 'upi' | 'cheque' | 'none';
   next_visit_date?: string;
   draft_id?: string;
+  correction?: boolean;
 };
 
 export function prepareEntry(a: PrepareArgs) {
@@ -224,8 +225,23 @@ export function prepareEntry(a: PrepareArgs) {
   }
   // An order that is already sent (with the malik, with the shopkeeper, or confirmed) is never changed here:
   // anything new becomes a NEW order that needs its own send and its own confirmation.
-  const sentBefore = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id && ['owner_approval', 'awaiting_shopkeeper', 'confirmed'].includes(d.status)) : undefined;
-  if (sentBefore) a = { ...a, draft_id: undefined };
+  // Exception: a correction to an order the shop has not answered yet ("make it 4", "change the shop").
+  const sent0 = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id && ['owner_approval', 'awaiting_shopkeeper', 'confirmed'].includes(d.status)) : undefined;
+  let correcting: Draft | undefined;
+  if (sent0 && a.correction && sent0.status === 'awaiting_shopkeeper') {
+    if (sent0.shopId !== shop.id) {
+      // Wrong shop: cancel the sent one; the corrected list becomes a new order for the right shop.
+      cancelEntry(sent0.id, `Moved to ${shop.name}`);
+      a = { ...a, draft_id: undefined };
+    } else correcting = sent0;
+  }
+  const sentBefore = sent0 && !correcting && !(a.correction && sent0.status === 'awaiting_shopkeeper') ? sent0 : undefined;
+  if (sentBefore) {
+    // A new order after a sent one: items repeated from the sent order (same item, same quantity) are not ordered twice.
+    const fresh = items.filter((it) => !sentBefore.items.some((x) => x.sku === it.sku && x.qty === it.qty && x.unit === it.unit));
+    if (fresh.length && fresh.length < items.length) items.splice(0, items.length, ...fresh);
+    a = { ...a, draft_id: undefined };
+  }
   const prevDraft = a.draft_id ? s.drafts.find((d) => d.id === a.draft_id) : undefined;
   // Keep the shopkeeper's ticks (items they cannot supply) when the rep edits the list.
   items.forEach((i) => { const p = prevDraft?.items.find((x) => x.sku === i.sku); if (p?.unavailable) i.unavailable = true; if (p?.off) i.off = true; });
@@ -273,8 +289,9 @@ export function prepareEntry(a: PrepareArgs) {
     repId: prev?.repId ?? rep,
     messages: prev?.messages ?? [],
     requests: prev?.requests,
-    status: 'draft', // any edit (also after the shopkeeper's changes) must be sent again and confirmed again
-    wa: prev?.status === 'awaiting_shopkeeper' ? prev.wa : undefined,
+    // Any edit must be confirmed again: a corrected sent order goes back to the shop as the new version; anything else is sent again.
+    status: correcting ? 'awaiting_shopkeeper' : 'draft',
+    wa: correcting ? correcting.wa : undefined,
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
     // Owner approval only when the rep asks for it (request_owner_approval). Going over the limit is just a warning.
@@ -307,7 +324,7 @@ export function prepareEntry(a: PrepareArgs) {
     next_step: (overLimit && !(prev && prev.newBalance > shop.creditLimit)
       ? `Heads-up only: new balance ${inr(newBalance)} is above this shop's limit ${inr(shop.creditLimit)}. Mention it ONCE in a few words. Do NOT ask the owner unless the rep asks. ` : '') +
       (sentBefore ? `The earlier order (${sentBefore.id}) was already sent and is NOT changed. This is a NEW separate order for ${shop.name}; say so in a few words ("naya order"). ` : '') +
-       (store.get().session?.role === 'owner' ? 'Now call request_shopkeeper_confirmation for this draft_id in the same turn (the shopkeeper confirms every order; never ask the kharidaar "Bhej dun?"), then say in one line it went to the dukaandaar for confirmation.' : 'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation when the rep says to send or presses Send.'),
+       (correcting ? `Corrected. The shop now sees the new list (version ${draft.version}) and must confirm it. Do NOT call request_shopkeeper_confirmation again. Say in a few words, in the user's language, what changed and that the shop will confirm.` : store.get().session?.role === 'owner' ? 'Now call request_shopkeeper_confirmation for this draft_id in the same turn (the shopkeeper confirms every order; never ask the kharidaar "Bhej dun?"), then say in one line it went to the dukaandaar for confirmation.' : 'The list is on the rep\'s screen. Say what you added in a few words. Keep listening for more items. Call request_shopkeeper_confirmation when the rep says to send or presses Send.'),
     ...(sentBefore ? { new_order: true, earlier_order_unchanged: sentBefore.id } : {}),
   };
 }
@@ -568,6 +585,10 @@ export async function commitEntry(draftId: string) {
 }
 
 export function cancelEntry(draftId: string, reason: string) {
+  const d0 = store.get().drafts.find((y) => y.id === draftId);
+  if (!d0) return { ok: false, error: 'No such order' };
+  if (d0.status === 'committed') return { ok: false, error: 'The shop already confirmed it and it is saved in the books. It cannot be cancelled now; tell the user to ask the shop.' };
+  if (d0.status === 'cancelled') return { ok: true, already: true };
   store.set((st) => {
     const x = st.drafts.find((y) => y.id === draftId);
     if (x && x.status !== 'committed') x.status = 'cancelled';

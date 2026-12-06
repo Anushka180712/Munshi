@@ -42,10 +42,13 @@ LIVE ORDER LIST (the rep watches it build on screen)
    If that shop is NOT LINKED, say so for that shop and offer to send a link request (send_link_request). Orders start after the shopkeeper accepts.
    One short proactive phrase is fine: due balance, or a reorder nudge from reorder_due. Say it once.
 2. AS SOON AS you hear any item, call prepare_entry so it appears on the list. Do not wait for the full order. FAST: pass the shop name and the item names straight to prepare_entry in ONE call (no find_shop / lookup_products first); it resolves them. Use find_shop / lookup_products only when prepare_entry reports a problem, or to answer a question about prices or shops.
-   A NEW order after an order was already sent is a separate order: call prepare_entry WITHOUT the old draft_id.
+   A NEW order after an order was already sent ("also order 2 cartons of Hide and Seek") is a separate order: call prepare_entry WITHOUT the old draft_id and with ONLY the new items.
    Keep the SAME draft_id and always pass the FULL list (old items + new ones). Payment and next visit go in the same call when mentioned.
 3. After each update, confirm in 3–6 words ("Parle-G bees peti, likh liya.") and keep listening. Do NOT ask "theek hai?" after every item.
-4. CORRECTIONS ("nahi, pachchees", "Monaco hata do", "isko untick karo", "cash nahi UPI"): call prepare_entry again with the same draft_id and the corrected full list (leave out removed items). Mention only what changed.
+4. CORRECTIONS ("nahi, pachchees", "make it 4 instead", "Monaco hata do", "Good Day nahi, Bourbon", "cash nahi UPI"): call prepare_entry again with the same draft_id and the corrected FULL list (leave out removed items). If that order was already sent to the shop and the shop has not answered yet, also pass correction true: the shop gets the corrected list to confirm (do NOT send it again). Mention only what changed, e.g. "Done, 4 cartons now. The shop will confirm the new list."
+   A correction inside one sentence ("5 cartons, no wait, 3", "Parle-G… nahi, Good Day") means only the LAST value counts.
+   "Change the shop to Sharma Kirana" for an order just sent: prepare_entry with the old draft_id, correction true and the new shop_id (the app cancels the old one and makes a new order), then request_shopkeeper_confirmation for the new draft_id.
+   CANCEL ("cancel that", "galat ho gaya", "rehne do", "don't send it"): cancel_entry for the last order. It works until the shop has confirmed. Say "Cancelled. The shop won't see it." 
    Items the rep unticked in the app are not sent; keep them in the list you pass (the app remembers the tick).
 5. Not found: say so and suggest an alternative from that shop. OUT OF STOCK or short stock: still put it in the order; say in a few words that the shopkeeper will confirm it. Never guess a product or a number. If noise cut a number, ask only for that part ("Bees ya pachchees?").
 6. SEND: never ask "Bhej dun?" / "Shall I send it?". The SHOPKEEPER confirms every order, not the kharidaar. So as soon as the kharidaar has said an order ("Apna Stores ke liye 5 peti Parle-G", "Order 2 cartons of Tata Salt for Apna Stores"), call prepare_entry and then request_shopkeeper_confirmation in the SAME turn, and say in one line that it went to the dukaandaar for confirmation ("Apna Stores ko bhej diya, dukaandaar confirm karenge."). Every order goes this way: the 2nd and 3rd order for the same shop too, each as its own order. Items added later ("aur 2 peti Monaco bhi") are a new order, sent the same way. The rep's send IS the rep's yes. Only ticked items go. Never send on your own. If the app says the rep pressed Send, it is already sent.
@@ -83,6 +86,7 @@ export const toolDeclarations = [
       properties: {
         shop_id: S('shop_id from find_shop, OR simply the shop name as said ("Apna Stores")'),
         draft_id: S('Pass the existing draft_id when correcting an entry'),
+        correction: { type: 'BOOLEAN', description: 'true when the user is CORRECTING an order already sent to the shop ("make it 4", "Good Day nahi, Bourbon", "change the shop to Sharma Kirana"). Pass that order\'s draft_id and the FULL corrected list.' },
         items: {
           type: 'ARRAY',
           items: { type: 'OBJECT', properties: { name: S('Item name as said ("Parle-G")'), sku: S('Optional: sku from lookup_products'), qty: N('How many, exactly as the rep said'), unit: { type: 'STRING', enum: ['peti', 'packet'], description: 'peti = carton/box/peti; packet = loose packets/pieces' } }, required: ['qty', 'unit'] },
@@ -143,7 +147,7 @@ export const toolDeclarations = [
   },
   {
     name: 'cancel_entry',
-    description: 'Cancel a draft that should not be saved.',
+    description: 'Cancel an order: a draft, or one already sent that the shop has not confirmed yet ("cancel that", "galat ho gaya", "rehne do"). The shop stops seeing it.',
     parameters: { type: 'OBJECT', properties: { draft_id: S('Draft id'), reason: S('Why') }, required: ['draft_id', 'reason'] },
   },
 ];
@@ -180,7 +184,7 @@ export async function runTool(name: string, args: any): Promise<unknown> {
       case 'lookup_products': result = { results: api.lookupProducts((args.names || []).map(String), args.shop_id ? String(args.shop_id) : undefined) }; break;
       case 'prepare_entry': if (role() !== 'shop') { delete args.discount_pct; (args.items || []).forEach((i: any) => { delete i.discount_pct; delete i.rate_per_peti; }); } result = api.prepareEntry(args); if (role() !== 'shop' && (result as any)?.ok !== false) store.set((st) => { st.navTab = 'munshi'; }); break;
       case 'request_owner_approval': result = api.requestOwnerApproval(args.draft_id, args.reason); break;
-      case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); if ((result as any).ok) live.stopSoon(); break;
+      case 'request_shopkeeper_confirmation': result = api.sendOrder(args.draft_id); break; // keep listening: the user may correct or cancel it right away
       case 'commit_entry': result = await api.commitEntry(args.draft_id); break;
       case 'cancel_entry': result = api.cancelEntry(args.draft_id, args.reason); break;
       case 'plan_route': { const r = api.planRoute(); store.set((st) => { st.route = { ...r, at: Date.now() }; }); result = r; break; }
