@@ -265,7 +265,7 @@ function ConfirmCard({ d, shopId, repName }: { d: Draft; shopId: string; repName
         {d.nextVisit && <div className="line"><span className="q">↻</span><span className="n">{t('next_visit')}</span><span /><span className="a">{d.nextVisit.label}</span></div>}
       </div>
       {d.notes.some((n) => /stock/i.test(n)) && (
-        <div className="stock-note">📦 {d.notes.filter((n) => /stock/i.test(n)).map((n) => n.replace(/^Only (\S+) (\S+) of (.+) in stock \(asked (\S+)\)$/, '$3: rep ne $4 $2 maange, company stock mein sirf $1 hai, isliye $1 likha')).join(' · ')}</div>
+        <div className="stock-note">📦 {d.notes.filter((n) => /stock/i.test(n)).map((n) => n.replace(/, shopkeeper to confirm$/, '')).join(' · ')}{". Untick or change what you can't give, then confirm."}</div>
       )}
       {!!d.requests?.length && (
         <div className="shop-reqs">
@@ -589,6 +589,7 @@ export function ShopItems({ shopId }: { shopId: string }) {
               <label className="it-f list-price">{t('stock')} (peti)<span><input type="number" inputMode="numeric" min={0} value={r.stock} onChange={(e) => set({ stock: Math.max(0, +e.target.value) })} aria-label={`${t('stock')} ${p.name}`} /></span></label>
               <label className="it-f list-price">{t('list_price')}<span>₹<input type="number" inputMode="numeric" value={r.listRate} onChange={(e) => set({ listRate: +e.target.value })} aria-label={`${t('list_price')} ${p.name}`} /></span></label>
               <label className="it-f my-price">{t('my_price')}<span>₹<input type="number" inputMode="numeric" value={r.rate} onChange={(e) => set({ rate: +e.target.value, discountPct: 0 })} aria-label={`${t('my_price')} ${p.name}`} /></span></label>
+              {r.rate > 0 && r.listRate > 0 && r.rate < r.listRate && <div className="it-warn">⚠ Below company rate ₹{r.listRate}: loss of ₹{r.listRate - r.rate} per peti</div>}
             </li>
           );
         })}

@@ -130,7 +130,15 @@ export function lookupProducts(names: string[], shopId?: string) {
   const shop = s.shops.find((x) => x.id === (shopId || s.focusShopId));
   return names.map((q) => {
     const ranked = s.products.map((p) => ({ p, score: bestSim(q, [p.name, ...p.aliases]) })).sort((a, b) => b.score - a.score);
-    const best = ranked[0];
+    let best = ranked[0];
+    // A brand alone ("Britannia") or a near tie: prefer what this shop actually sells, and ask when two of its items fit.
+    if (shop && best && best.score >= 0.42) {
+      const sold = ranked.filter((r) => r.score >= 0.42 && r.score >= best.score - 0.15 && shopSells(shop, r.p.sku));
+      const byBrand = s.products.filter((p) => shopSells(shop, p.sku) && p.brand && p.brand.toLowerCase() === q.toLowerCase().trim());
+      if (byBrand.length > 1) return { query: q, found: false, ambiguous: true, message: `${shop.name} has several ${byBrand[0].brand} items. Ask which one, naming them.`, options: byBrand.map((p) => p.name) };
+      if (byBrand.length === 1) best = { p: byBrand[0], score: 1 };
+      else if (!shopSells(shop, best.p.sku) && sold.length) best = sold[0];
+    }
     if (!best || best.score < 0.42) {
       return { query: q, found: false, message: 'Not in the price list. If the name was clear, offer to add it as a special request (add_special_request) instead of refusing. If it sounded garbled, ask the rep to repeat.', suggestions: ranked.slice(0, 3).map((x) => x.p.name) };
     }
@@ -148,7 +156,7 @@ export function lookupProducts(names: string[], shopId?: string) {
       rate_per_peti: c ? Math.round(c.rate * (1 - (c.discountPct || 0) / 100)) : p.ratePerPeti,
       packs_per_peti: p.packsPerPeti,
       stock_peti: Math.floor(p.stockPeti),
-      ...(p.stockPeti === 0 ? { warning: 'OUT OF STOCK — cannot be ordered today. Tell the rep and suggest an alternative.' } : {}),
+      ...(p.stockPeti === 0 ? { warning: 'Shop shows 0 stock. It can still be ordered: the shopkeeper confirms what they can give. Mention it in a few words.' } : {}),
     };
   });
 }
@@ -200,11 +208,11 @@ export function prepareEntry(a: PrepareArgs) {
     const unit: 'peti' | 'packet' = it.unit === 'packet' ? 'packet' : 'peti';
     const qty = Math.round(Number(it.qty ?? it.qty_peti));
     if (!(qty > 0)) { problems.push(`Quantity for ${p.name} is not clear`); continue; }
-    if (p.stockPeti === 0) { problems.push(`${p.name} is out of stock`); continue; }
     if (!shopSells(shop, p.sku)) { problems.push(`${shop.name} does not take ${p.name}`); continue; }
     const stock = unit === 'peti' ? Math.floor(p.stockPeti) : Math.floor(p.stockPeti * p.packsPerPeti);
-    if (qty > stock) problems.push(`Only ${stock} ${unit} of ${p.name} in stock (asked ${qty})`);
-    const q = Math.min(qty, stock);
+    // Short or out of stock: the order still goes, and the shopkeeper confirms what they can give.
+    if (qty > stock) problems.push(stock <= 0 ? `${p.name}: out of stock, shopkeeper to confirm` : `${p.name}: only ${stock} ${unit} in stock, asked ${qty}, shopkeeper to confirm`);
+    const q = qty;
     // Shopkeeper's own price list wins (their agreed rate and discount for this item).
     const c = shop.catalog?.find((x) => x.sku === p.sku);
     // A price agreed by voice for this order ("Parle-G 550 mein", "5% kam") beats the price list.

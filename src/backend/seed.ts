@@ -119,14 +119,15 @@ export type NetworkKey = keyof typeof NETWORKS;
 
 /** Demo data for testing: one business and three shops, each with its own items. Log in with these numbers (OTP fills itself). */
 const DEMO_AT = Date.UTC(2026, 11, 5);
-const cat = (rows: [string, number][]) => rows.map(([sku, rate]) => ({ sku, rate, discountPct: 0 }));
+// Optional 3rd value: the company rate this shop buys at (the shop sells a little above it).
+const cat = (rows: ([string, number] | [string, number, number])[]) => rows.map(([sku, rate, listRate]) => ({ sku, rate, discountPct: 0, ...(listRate ? { listRate } : {}) }));
 export const DEMO_SHOPS: Shop[] = [
   { id: 'SH-D1', name: 'Apna Stores', owner: 'Ramesh Gupta', phone: '9100000001', area: 'Itwari', whatsapp: '', gps: { lat: 21.15205, lng: 79.11102 }, balance: 0, creditLimit: 25000, aliases: ['apna', 'apna store'], pinned: true, source: 'demo', updatedAt: DEMO_AT,
-    catalog: cat([['BIS-PG50', 576], ['BIS-HS100', 1080], ['BIS-MON75', 600], ['ATA-ASH10', 4400], ['SLT-TAT1', 650]]) },
+    catalog: cat([['BIS-PG50', 576], ['BIS-HS100', 1080], ['BIS-MON75', 600, 560], ['ATA-ASH10', 4400], ['SLT-TAT1', 650]]) },
   { id: 'SH-D2', name: 'Sharma Kirana', owner: 'Vinod Sharma', phone: '9100000002', area: 'Sadar', whatsapp: '', gps: { lat: 21.16420, lng: 79.08150 }, balance: 0, creditLimit: 15000, aliases: ['sharma', 'sharma ji', 'sharma kirana'], pinned: true, source: 'demo', updatedAt: DEMO_AT,
-    catalog: cat([['BIS-PG50', 570], ['BIS-GD100', 900], ['BIS-BB120', 960], ['OIL-FOR1', 1500], ['SUG-MAD1', 1100]]) },
+    catalog: cat([['BIS-PG50', 570, 540], ['BIS-GD100', 900, 850], ['BIS-BB120', 960, 900], ['OIL-FOR1', 1500], ['SUG-MAD1', 1100]]) },
   { id: 'SH-D3', name: 'Jain Traders', owner: 'Mahavir Jain', phone: '9100000003', area: 'Mahal', whatsapp: '', gps: { lat: 21.14310, lng: 79.10820 }, balance: 0, creditLimit: 20000, aliases: ['jain', 'jain ji', 'jain traders'], pinned: true, source: 'demo', updatedAt: DEMO_AT,
-    catalog: cat([['NMK-AB200', 1200], ['NMK-MD150', 1000], ['TEA-RL250', 2400], ['TEA-TAJ250', 2600]]) },
+    catalog: cat([['NMK-AB200', 1200, 1120], ['NMK-MD150', 1000, 940], ['TEA-RL250', 2400, 2250], ['TEA-TAJ250', 2600, 2450]]) },
 ];
 export const DEMO_USERS: User[] = [
   { id: 'U-B1', role: 'owner', name: 'Agarwal ji', phone: '9000000001', company: 'Shree Ganesh Distributors', createdAt: DEMO_AT, updatedAt: DEMO_AT },

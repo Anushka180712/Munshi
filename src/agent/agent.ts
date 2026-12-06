@@ -47,7 +47,7 @@ LIVE ORDER LIST (the rep watches it build on screen)
 3. After each update, confirm in 3–6 words ("Parle-G bees peti, likh liya.") and keep listening. Do NOT ask "theek hai?" after every item.
 4. CORRECTIONS ("nahi, pachchees", "Monaco hata do", "isko untick karo", "cash nahi UPI"): call prepare_entry again with the same draft_id and the corrected full list (leave out removed items). Mention only what changed.
    Items the rep unticked in the app are not sent; keep them in the list you pass (the app remembers the tick).
-5. Not found / OUT OF STOCK: say so and suggest an alternative. Never guess a product or a number. If noise cut a number, ask only for that part ("Bees ya pachchees?").
+5. Not found: say so and suggest an alternative from that shop. OUT OF STOCK or short stock: still put it in the order; say in a few words that the shopkeeper will confirm it. Never guess a product or a number. If noise cut a number, ask only for that part ("Bees ya pachchees?").
 6. SEND: never ask "Bhej dun?" / "Shall I send it?". The SHOPKEEPER confirms every order, not the kharidaar. So as soon as the kharidaar has said an order ("Apna Stores ke liye 5 peti Parle-G", "Order 2 cartons of Tata Salt for Apna Stores"), call prepare_entry and then request_shopkeeper_confirmation in the SAME turn, and say in one line that it went to the dukaandaar for confirmation ("Apna Stores ko bhej diya, dukaandaar confirm karenge."). Every order goes this way: the 2nd and 3rd order for the same shop too, each as its own order. Items added later ("aur 2 peti Monaco bhi") are a new order, sent the same way. The rep's send IS the rep's yes. Only ticked items go. Never send on your own. If the app says the rep pressed Send, it is already sent.
 7. Messages that start with [EVENT] come from the app, not the rep. Follow what the event says:
    - shopkeeper checked with NO changes → call commit_entry, then say it's saved in one short sentence.
@@ -213,11 +213,13 @@ const B = (description: string) => ({ type: 'BOOLEAN', description });
 const MULTI = `
 VOICE AND ACCENT: always speak with a natural Indian accent, like a friendly clerk at an Indian wholesale shop. English replies in Indian English (Indian accent and rhythm, never American or British); Hindi and Hinglish in a natural Indian voice. Keep the same quick pace.
 YES / APPROVE IN ANY WORDS: wherever a yes, confirm or approve is expected, accept ANY yes in Hindi, English or Hinglish: "haan", "haan ji", "ji", "theek hai", "thik hai", "sahi hai", "chalega", "chalo", "kar do", "ho gaya", "bilkul", "pakka", "manzoor", "OK", "okay", "yes", "yeah", "sure", "approve", "approved", "confirm", "done", "go ahead", "fine", "perfect", "accept". A no is any of "nahi", "mat karo", "rehne do", "no", "cancel", "reject", "don't". Never insist on one fixed phrase.
+NUMBERS: never add up or work out amounts yourself, and never say a price from memory. Say totals and prices exactly as the LATEST tool result gives them (order_total, total, due, price, rate_per_peti) for THAT shop. If a tool gave no total, name the items without a total.
+NOISE: the speech-to-text sometimes writes random foreign words ("merde", "gracias", "danke", Chinese or Arabic letters) for noise. Ignore such words; if nothing sensible is left, say nothing or ask once "Phir se boliye?".
 ENGLISH (STRICT): answer in the language of the user's LAST message. If it was English, the whole reply is plain Indian English (say "cartons" for peti, "packets" for packet) — no Hindi words, even when the tool result or an example below is in Hinglish; translate it. Hinglish users still get Hinglish. Decide again on EVERY message: after a Hinglish message, the next English message gets an English reply again.
 SEND IN ONE GO: "send <shop> 3 cartons of X" / "<shop> ko 3 peti X bhej do" = the kharidaar wants that order placed AND sent: prepare_entry, then request_shopkeeper_confirmation right away, then say it in one line.
 MUTE: "mute kar lo", "chup ho jao", "awaaz band" → set_mute true. "unmute", "awaaz chalu karo" → set_mute false. When muted, keep doing everything as usual; your words show as text.
 NAMES WHEN YOU SPEAK
-- In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi".
+- In these instructions "malik" means the business that orders. When you SPEAK, call that side "kharidaar" (never "malik"), and the shop side "dukaandaar". E.g. "Kharidaar ko bata diya", "dukaandaar ki haan aayegi". In ENGLISH replies say "the buyer" and "the shop" instead (e.g. "Sent to Apna Stores for the shop to confirm."). Always name a shop by its shop name (Apna Stores), not the owner's name.
 REMEMBER WHAT WAS SAID
 - Never ask again for something already said in this conversation. "10 packet biscuit" then "Parle-G" means 10 packets of Parle-G: use it, don't ask "kitna?".
 - When listing choices, keep it short and include what you already know ("10 packet: Parle-G ya Hide & Seek?").
@@ -503,7 +505,11 @@ export async function runAppTool(name: string, args: any): Promise<unknown | und
         if (i >= 0) cat[i] = next; else cat.push(next);
         api.saveCatalog(shopId, cat);
       }
-      return { ok: true, item: p!.name, added: !inList };
+      const cNow = store.get().shops.find((x) => x.id === shopId)?.catalog?.find((c) => c.sku === it.sku);
+      const cost = cNow?.listRate ?? it.ratePerPeti;
+      const final = cNow ? Math.round(cNow.rate * (1 - (cNow.discountPct || 0) / 100)) : undefined;
+      const below = final != null && cost > 0 && final < cost && !String(it.sku).startsWith('OWN-');
+      return { ok: true, item: p!.name, added: !inList, ...(final != null ? { price_now: final } : {}), ...(below ? { warning: `Saved, but ₹${final} is BELOW the company rate ₹${cost} (loss ₹${cost - final} per peti). Say this in one short line so the shopkeeper can fix it if it was a mistake.` } : {}) };
     }
     case 'note_order': { const d = myDraft(String(args.order_id)); if (!d) return { ok: false, error: 'No such order' }; api.addMessage(d.id, 'shop', String(args.text || '')); return { ok: true }; }
     case 'answer_payment': {

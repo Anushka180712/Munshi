@@ -265,7 +265,8 @@ export class LiveSession {
   private finalise(who: 'rep' | 'munshi') {
     const line = who === 'rep' ? this.repLine : this.munshiLine;
     if (!line) return;
-    const text = who === 'rep' ? fixShopNames(cleanTranscript(line.text)) : cleanTranscript(line.text);
+    const text0 = who === 'rep' ? fixShopNames(cleanTranscript(line.text)) : cleanTranscript(line.text);
+    const text = /[\p{L}\p{N}]/u.test(text0) ? text0 : '';
     // Empty after cleaning (only "<noise>", "{pause}" …): drop the bubble.
     store.set((s) => { if (!text) { s.transcript = s.transcript.filter((x) => x.id !== line.id); return; } const l = s.transcript.find((x) => x.id === line.id); if (l) { l.final = true; l.text = text; } });
     if (text) log(who, text);
@@ -433,5 +434,9 @@ function similar(a: string, b: string) {
 
 /** Speech-to-text sometimes writes markers like "<noise>", "<no speech>", "{pause}", "[inaudible]". Never show them. */
 export function cleanTranscript(t: string) {
-  return t.replace(/<[^>]{0,40}>/g, ' ').replace(/\{[^}]{0,40}\}/g, ' ').replace(/\[(?:noise|inaudible|music|silence|pause|laughter|no speech)[^\]]{0,20}\]/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+  return t
+    // Noise heard as another language: CJK, Arabic, Cyrillic, Thai, Hebrew letters and common European filler words.
+    .replace(/[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]+/g, ' ')
+    .replace(/\b(merde|gracias|danke|merci|bonjour|obrigad[oa]|ciao|hola|untertitel\w*|sous-titres?|amara\.org|untertitelung)\b[.!?,]*/gi, ' ')
+    .replace(/<[^>]{0,40}>/g, ' ').replace(/\{[^}]{0,40}\}/g, ' ').replace(/\[(?:noise|inaudible|music|silence|pause|laughter|no speech)[^\]]{0,20}\]/gi, ' ').replace(/\s{2,}/g, ' ').trim();
 }

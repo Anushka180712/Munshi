@@ -853,7 +853,7 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .demo3-label small { font-weight: 500; color: var(--inkSoft, #7a6a58); }
 .demo3-phone { height: calc(100dvh - 110px); min-height: 560px; border: 10px solid #2a211b; border-radius: 34px; overflow: hidden; background: #fff; box-shadow: 0 14px 34px #0003; }
 .demo3-phone iframe { width: 100%; height: 100%; border: 0; display: block; }
-@media (max-width: 760px) { .demo3-stage { grid-template-columns: repeat(2, 340px); justify-content: start; } }
+@media (max-width: 760px) { .demo3-stage { grid-template-columns: minmax(0, 420px); justify-content: center; gap: 22px; overflow-x: visible; } .demo3-phone { height: 82dvh; min-height: 520px; } .demo3-head { flex-wrap: wrap; } }
 .pay-ask { border: 2px solid var(--marigold, #e8a33d); }
 .pay-ask .claim-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px dashed var(--line, #e5d9c5); }
 
@@ -997,3 +997,5 @@ html.big .orb-caption, html.big .quick button { font-size: 13.5px; }
 .ol-mark.no { background: #fdecea; color: #b3261e; }
 
 .demo3-switch { margin-left: auto; font: inherit; font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line, #e5dccd); background: #fff; }
+
+.it-warn { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: #b3261e; background: #fdecea; border-radius: 8px; padding: 6px 10px; margin-top: 2px; }

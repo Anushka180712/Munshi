@@ -202,6 +202,11 @@ function seedDemoOrders(s: State) {
   }
 }
 
+/** Older saved data: give the demo shops their company rate (buy price), so no false "below company rate" warning shows. */
+function demoBuyRates(shops: State['shops']) {
+  DEMO_SHOPS.forEach((sh) => { const mine = shops.find((x) => x.id === sh.id); sh.catalog?.forEach((c) => { const m = mine?.catalog?.find((x) => x.sku === c.sku); if (m && c.listRate && m.listRate == null && m.rate === c.rate) m.listRate = c.listRate; }); });
+}
+
 function load(): State {
   try {
     let raw = localStorage.getItem(KEY);
@@ -222,6 +227,8 @@ function load(): State {
       // The demo business and shops are always there to log in with.
       DEMO_USERS.forEach((u) => { if (!s.users.some((x) => x.id === u.id)) s.users.push(structuredClone(u)); });
       DEMO_SHOPS.forEach((sh) => { if (!s.shops.some((x) => x.id === sh.id)) s.shops.push(structuredClone(sh)); });
+      // Older saved data: give the demo shops their company rate (buy price), so no false "below company rate" warning shows.
+      demoBuyRates(s.shops);
       DEMO_LINKS.forEach((l) => { if (!s.links.some((x) => x.id === l.id)) s.links.push(structuredClone(l)); });
       seedDemoOrders(s);
       return s;
@@ -310,6 +317,7 @@ export const store = {
   },
   /** Apply data that arrived from another phone (no echo back). */
   applyRemote(patch: Partial<Pick<State, SharedKey>>) {
+    if (patch.shops) { patch = { ...patch, shops: structuredClone(patch.shops) }; demoBuyRates(patch.shops!); }
     state = { ...state, ...patch };
     emit();
   },

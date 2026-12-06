@@ -455,7 +455,7 @@ function OrdersBoard() {
                 {isP && ownerId && <input type="checkbox" checked={sel.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} aria-label="Select" />}
                 <div className="ob-main">
                   <b>{sh?.name}</b> <span className="muted small">{sh?.area}</span>
-                  <div className="muted small"><span className="oid">#{d.id.replace(/^ENT-/, '')}</span> · {when(d.updatedAt)} · {d.items.length} items{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
+                  <div className="muted small"><span className="oid">#{d.id.replace(/^ENT-/, '')}</span> · {when(d.updatedAt)} · {d.items.length} {d.items.length === 1 ? "item" : "items"}{d.requests?.length ? ` · ${d.requests.length} request` : ''}</div>
                 </div>
                 <div className="ob-amt"><b>{inr(d.orderTotal)}</b><PayChip d={d} side="business" /><span className={`chip st-${d.status}`}>{STATUS_LABEL[d.status]}</span>{isOver(d) && d.status !== 'cancelled' && <span className="chip over-limit">⚠ Over limit</span>}</div>
               </div>
